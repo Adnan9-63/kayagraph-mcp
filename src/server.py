@@ -448,8 +448,10 @@ def approve_or_reject_hitl_gate(
 
 
 def create_http_app():
-    """Return Starlette ASGI app configured for Stateless Streamable HTTP (/mcp)."""
-    return mcp.streamable_http_app(stateless_http=True, json_response=True)
+    """Return Starlette ASGI app serving /api/* REST bridge and Stateless Streamable HTTP (/mcp)."""
+    from src.api_bridge import create_bridge_app
+
+    return create_bridge_app()
 
 
 def main() -> None:

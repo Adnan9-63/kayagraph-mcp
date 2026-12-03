@@ -427,6 +427,7 @@ def parse_pdf(
     result: dict[str, Any] = {
         "doc_id": resolved_doc_id,
         "filename": path.name,
+        "source_path": str(path.resolve()),
         "sha256": sha256,
         "parser_version": PARSER_VERSION,
         "page_count": stage1["page_count"],

@@ -738,3 +738,136 @@ class ProjectLedger:
                 (run_uuid,),
             ).fetchone()
             return json.loads(row[0]) if row else None
+
+    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+        """List recent project_graph_runs ordered newest first."""
+        if self.backend == "postgres":
+            import psycopg
+
+            with psycopg.connect(self._pg_conn_str) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT run_id, tool_name, project_id, status, calibrated_confidence, audit_hash, created_at
+                        FROM project_graph_runs
+                        ORDER BY created_at DESC
+                        LIMIT %s
+                        """,
+                        (int(limit),),
+                    )
+                    rows = cur.fetchall()
+                    return [
+                        {
+                            "run_id": str(r[0]),
+                            "tool_name": r[1],
+                            "project_id": r[2],
+                            "status": r[3],
+                            "calibrated_confidence": float(r[4]),
+                            "audit_hash": r[5],
+                            "created_at": r[6].isoformat() if hasattr(r[6], "isoformat") else str(r[6]),
+                        }
+                        for r in rows
+                    ]
+
+        with sqlite3.connect(self.sqlite_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, tool_name, project_id, status, calibrated_confidence, audit_hash, created_at
+                FROM project_graph_runs
+                ORDER BY rowid DESC
+                LIMIT ?
+                """,
+                (int(limit),),
+            ).fetchall()
+            return [
+                {
+                    "run_id": str(r[0]),
+                    "tool_name": r[1],
+                    "project_id": r[2],
+                    "status": r[3],
+                    "calibrated_confidence": float(r[4]),
+                    "audit_hash": r[5],
+                    "created_at": str(r[6]),
+                }
+                for r in rows
+            ]
+
+    def get_audit_entries(self, run_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Return SHA-256 hash-chained audit_ledger entries."""
+        run_uuid = _normalize_uuid(run_id) if run_id else None
+        if self.backend == "postgres":
+            import psycopg
+
+            with psycopg.connect(self._pg_conn_str) as conn:
+                with conn.cursor() as cur:
+                    if run_uuid:
+                        cur.execute(
+                            """
+                            SELECT seq, entry_id, run_id, tool_name, event_type, prev_hash, entry_hash, created_at
+                            FROM audit_ledger
+                            WHERE run_id = %s
+                            ORDER BY seq ASC
+                            LIMIT %s
+                            """,
+                            (run_uuid, int(limit)),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            SELECT seq, entry_id, run_id, tool_name, event_type, prev_hash, entry_hash, created_at
+                            FROM audit_ledger
+                            ORDER BY seq DESC
+                            LIMIT %s
+                            """,
+                            (int(limit),),
+                        )
+                    rows = cur.fetchall()
+                    return [
+                        {
+                            "seq": int(r[0]),
+                            "entry_id": str(r[1]),
+                            "run_id": str(r[2]) if r[2] else None,
+                            "tool_name": r[3],
+                            "event_type": r[4],
+                            "prev_hash": r[5],
+                            "entry_hash": r[6],
+                            "created_at": r[7].isoformat() if hasattr(r[7], "isoformat") else str(r[7]),
+                        }
+                        for r in rows
+                    ]
+
+        with sqlite3.connect(self.sqlite_path) as conn:
+            if run_uuid:
+                rows = conn.execute(
+                    """
+                    SELECT seq, entry_id, run_id, tool_name, event_type, prev_hash, entry_hash, created_at
+                    FROM audit_ledger
+                    WHERE run_id = ?
+                    ORDER BY seq ASC
+                    LIMIT ?
+                    """,
+                    (run_uuid, int(limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT seq, entry_id, run_id, tool_name, event_type, prev_hash, entry_hash, created_at
+                    FROM audit_ledger
+                    ORDER BY seq DESC
+                    LIMIT ?
+                    """,
+                    (int(limit),),
+                ).fetchall()
+            return [
+                {
+                    "seq": int(r[0]),
+                    "entry_id": str(r[1]),
+                    "run_id": str(r[2]) if r[2] else None,
+                    "tool_name": r[3],
+                    "event_type": r[4],
+                    "prev_hash": r[5],
+                    "entry_hash": r[6],
+                    "created_at": str(r[7]),
+                }
+                for r in rows
+            ]

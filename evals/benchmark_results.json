@@ -1,0 +1,49 @@
+{
+  "generated_at": "2026-12-03T17:43:32.399665+00:00",
+  "ollama_kv_cache_type": "q8_0",
+  "modes": {
+    "deterministic": {
+      "status": "measured",
+      "deployment_mode": "deterministic",
+      "model": "kayagraph-orchestrator-v2",
+      "latency_ms": 6092.65,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "cost_usd": 0.0,
+      "peak_rss_mb": 419.42,
+      "field_accuracy": 1.0,
+      "subtotal_discrepancy_caught_usd": 15000.0,
+      "rank_flip_detected": true
+    },
+    "cloud": {
+      "status": "skipped (GEMINI_API_KEY not configured in environment/.env)",
+      "deployment_mode": "cloud",
+      "model": "gemini-2.5-flash"
+    },
+    "private_ollama": {
+      "status": "measured",
+      "deployment_mode": "private",
+      "model": "qwen3:4b",
+      "latency_ms": 34793.1,
+      "tokens_in": 823,
+      "tokens_out": 117,
+      "cost_usd": 0.0,
+      "peak_rss_mb": 424.47,
+      "field_accuracy": 1.0,
+      "anchor_span_hit_rate": 1.0,
+      "z3_violated_clauses": [
+        "UFGS-26-24-13.2.1.c",
+        "UFGS-26-24-13.2.2.a",
+        "UFGS-26-24-13.2.8.FWT"
+      ]
+    }
+  },
+  "calibration_and_abstention": {
+    "citation_grounding_pct": 100.0,
+    "verified_citations": 87,
+    "total_citations": 87,
+    "abstention_precision_pct": 100.0,
+    "auto_approved_violation_rate_pct": 0.0,
+    "expected_calibration_error": 0.296
+  }
+}

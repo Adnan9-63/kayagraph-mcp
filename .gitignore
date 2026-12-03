@@ -44,3 +44,9 @@ models/
 Thumbs.db
 .vscode/
 .idea/
+
+# Next.js UI build artifacts
+ui/node_modules/
+ui/.next/
+ui/out/
+ui/next-env.d.ts

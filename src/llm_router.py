@@ -266,6 +266,8 @@ class LLMRouter:
             },
         }
         if self.private_mode:
+            # Ollama /v1 honors reasoning_effort="none" while /api/chat honors think=False
+            kwargs["reasoning_effort"] = "none"
             kwargs["extra_body"] = {
                 "think": False,
                 "keep_alive": "10m",

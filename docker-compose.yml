@@ -20,6 +20,9 @@ services:
     volumes:
       - kayagraph_pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks:
+      - default
+      - airgap_internal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kayagraph} -d ${POSTGRES_DB:-kayagraph}"]
       interval: 5s
@@ -27,24 +30,121 @@ services:
       retries: 10
 
   mcp-server:
-    image: python:3.12-slim
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: kayagraph-mcp-server
-    profiles: ["server"]
-    working_dir: /app
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       HF_HUB_DISABLE_XET: "1"
       DATABASE_URL: postgresql://${POSTGRES_USER:-kayagraph}:${POSTGRES_PASSWORD:-kayagraph_dev}@postgres:5432/${POSTGRES_DB:-kayagraph}
-      MCP_TRANSPORT: http
-      MCP_HOST: 0.0.0.0
-      MCP_PORT: "8000"
+      DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-cloud}
+      KAYA_PRIVATE_MODE: ${KAYA_PRIVATE_MODE:-false}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:
-      - .:/app
-    command: ["python", "-m", "src.server", "--transport", "http"]
+      - kayagraph_hf_cache:/home/kayagraph/.cache/huggingface
+      - kayagraph_runtime_cache:/app/.cache
+    networks:
+      - default
+
+  web-ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-http://localhost:8000}
+    container_name: kayagraph-web-ui
+    restart: unless-stopped
+    depends_on:
+      - mcp-server
+    environment:
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    networks:
+      - default
+
+  # ---------------------------------------------------------------------------
+  # Air-Gapped Private Profile (`docker compose --profile airgap up --build`)
+  # Zero internet egress on airgap_internal network (`internal: true`)
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: kayagraph-ollama-airgap
+    profiles: ["airgap"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_KV_CACHE_TYPE: q8_0
+      HF_HUB_DISABLE_XET: "1"
+    volumes:
+      - kayagraph_ollama:/root/.ollama
+    networks:
+      - airgap_internal
+
+  mcp-server-airgap:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kayagraph-mcp-airgap
+    profiles: ["airgap"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    environment:
+      HF_HUB_DISABLE_XET: "1"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kayagraph}:${POSTGRES_PASSWORD:-kayagraph_dev}@postgres:5432/${POSTGRES_DB:-kayagraph}
+      DEPLOYMENT_MODE: private
+      KAYA_PRIVATE_MODE: "true"
+      OLLAMA_BASE_URL: ${AIRGAP_OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+    ports:
+      - "8000:8000"
+    volumes:
+      - kayagraph_hf_cache:/home/kayagraph/.cache/huggingface
+      - kayagraph_runtime_cache:/app/.cache
+    networks:
+      - airgap_internal
+
+  web-ui-airgap:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-http://localhost:8000}
+    container_name: kayagraph-ui-airgap
+    profiles: ["airgap"]
+    restart: unless-stopped
+    depends_on:
+      - mcp-server-airgap
+    environment:
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    networks:
+      - airgap_internal
+
+networks:
+  default:
+    driver: bridge
+  airgap_internal:
+    driver: bridge
+    internal: true
 
 volumes:
   kayagraph_pgdata:
+  kayagraph_hf_cache:
+  kayagraph_runtime_cache:
+  kayagraph_ollama:
