@@ -228,11 +228,17 @@ class VendorPrequalReport(BaseModel):
     vendor_name: str
     csi_division: str
     qualified: bool
+    verdict: Literal["QUALIFIED", "CONDITIONAL", "DISQUALIFIED", "NO_MATCH_FOUND"] = (
+        "QUALIFIED"
+    )
+    cik: str | None = None
     emr_rating: float | None = None
     bonding_capacity_usd: float | None = None
     technical_compliance_rate: float = Field(ge=0.0, le=1.0)
     disqualifiers: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    data_sources: list[str] = Field(default_factory=list)
+    registry_records: dict[str, Any] = Field(default_factory=dict)
     citations: list[VerifiedCitation] = Field(default_factory=list)
 
 
@@ -240,6 +246,7 @@ class GroundedRFIDraft(BaseModel):
     """Traceable RFI draft generated only from verified spec/submittal discrepancies."""
 
     rfi_id: str
+    vendor_id: str | None = None
     subject: str
     csi_section: str
     question: str
@@ -249,6 +256,169 @@ class GroundedRFIDraft(BaseModel):
     generated_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
+
+
+class BidAdjustment(BaseModel):
+    """Deterministic scope or escalation plug-in allowance applied during leveling."""
+
+    category: str
+    description: str
+    amount_usd: float
+    pricing_state: PricingState
+    citation: VerifiedCitation | None = None
+
+
+class LeveledBidSummary(BaseModel):
+    """Deterministic leveled bid math summary for a single vendor quote."""
+
+    vendor_id: str
+    vendor_name: str
+    bid_file: str
+    oem_family: str = ""
+    stated_total_usd: float
+    computed_subtotal_usd: float
+    subtotal_discrepancy_usd: float
+    subtotal_valid: bool
+    excluded_addbacks_usd: float
+    tariff_escalation_detected: bool
+    tariff_reserve_usd: float
+    leveled_tco_usd: float
+    lead_time_weeks: float | None = None
+    headline_rank: int = 1
+    leveled_rank: int = 1
+    not_found_count: int = 0
+    line_items: list[BidLineItem] = Field(default_factory=list)
+    adjustments: list[BidAdjustment] = Field(default_factory=list)
+    footnotes: list[str] = Field(default_factory=list)
+    citations: list[VerifiedCitation] = Field(default_factory=list)
+
+
+class BidLevelingReport(BaseModel):
+    """Multi-vendor leveled bid comparison report."""
+
+    bids: list[LeveledBidSummary] = Field(default_factory=list)
+    lowest_headline_vendor: str
+    lowest_leveled_vendor: str
+    flip_detected: bool
+    max_subtotal_discrepancy_usd: float = 0.0
+    total_hidden_exposure_usd: float = 0.0
+    summary: str = ""
+
+
+class MonteCarloRiskDriver(BaseModel):
+    """Sensitivity contribution of a procurement DAG activity."""
+
+    node: str
+    mean_weeks: float
+    p80_weeks: float
+    correlation: float
+    variance_share: float
+
+
+class DeliveryRiskReport(BaseModel):
+    """10,000-trial PERT/Beta CPM delivery risk forecast."""
+
+    vendor_id: str
+    equipment_family: str
+    order_date: str
+    target_energization_date: str
+    p50_arrival_date: str
+    p80_arrival_date: str
+    p95_arrival_date: str
+    p50_total_weeks: float
+    p80_total_weeks: float
+    p95_total_weeks: float
+    critical_path_float_days_p80: float
+    prob_energization_slip: float = Field(ge=0.0, le=1.0)
+    expected_cost_of_delay_usd: float = Field(ge=0.0)
+    daily_delay_cost_usd: float = Field(ge=0.0)
+    p_rr_used: float = Field(ge=0.0, le=1.0)
+    simulation_ms: float
+    risk_drivers: list[MonteCarloRiskDriver] = Field(default_factory=list)
+
+
+class SpecAuditReport(BaseModel):
+    """Specialist 1 output for a spec vs. submittal/bid compliance audit."""
+
+    vendor_id: str
+    spec_doc_id: str
+    submittal_doc_id: str
+    constraints: list[SpecConstraint] = Field(default_factory=list)
+    facts: list[SubmittalFact] = Field(default_factory=list)
+    verdict: ComplianceVerdict
+    prompt_injection_detected: bool = False
+    citations: list[VerifiedCitation] = Field(default_factory=list)
+
+
+class ProductDiscoveryReport(BaseModel):
+    """Specialist 4 output for Inverse Z3 equivalent discovery."""
+
+    total_candidates: int
+    compliant_count: int
+    baseline_lead_weeks: float | None = None
+    recommended_candidate: EquivalentCandidate | None = None
+    lead_time_savings_weeks: float | None = None
+    candidates: list[EquivalentCandidate] = Field(default_factory=list)
+
+
+class CrossSpecialistConflict(BaseModel):
+    """Deterministic conflict detected across isolated specialist outputs."""
+
+    conflict_id: str
+    severity: Literal["warning", "critical"]
+    specialists_involved: list[str] = Field(default_factory=list)
+    description: str
+    financial_impact_usd: float = 0.0
+
+
+class ProcoreP6RiskPatch(BaseModel):
+    """Actionable Procore commitment & Primavera P6 schedule risk patch."""
+
+    patch_id: str
+    project_id: str
+    generated_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    recommended_award_vendor: str | None = None
+    procore_commitment_adjustments: list[dict[str, Any]] = Field(default_factory=list)
+    p6_schedule_updates: list[dict[str, Any]] = Field(default_factory=list)
+    total_exposure_usd: float = 0.0
+    blocking_issues: list[str] = Field(default_factory=list)
+
+
+class PackageAuditReport(BaseModel):
+    """Closed-loop orchestrator package report combining all 5 specialists."""
+
+    project_dir: str
+    deployment_mode: Literal["cloud", "private"]
+    spec_audits: list[SpecAuditReport] = Field(default_factory=list)
+    bid_leveling: BidLevelingReport
+    delivery_risks: list[DeliveryRiskReport] = Field(default_factory=list)
+    vendor_prequals: list[VendorPrequalReport] = Field(default_factory=list)
+    equivalent_products: ProductDiscoveryReport | None = None
+    cross_specialist_conflicts: list[CrossSpecialistConflict] = Field(
+        default_factory=list
+    )
+    rfi_drafts: list[GroundedRFIDraft] = Field(default_factory=list)
+    procore_p6_patch: ProcoreP6RiskPatch
+    outbox_id: str
+    idempotency_key: str
+    hitl_status: str = "AWAITING_HITL"
+
+
+class HITLGateReceipt(BaseModel):
+    """Idempotent approval/rejection receipt from action_outbox."""
+
+    run_id: str
+    outbox_id: str
+    idempotency_key: str
+    decision: Literal["APPROVED", "REJECTED"]
+    previous_status: str
+    current_status: str
+    reviewer_id: str
+    rationale: str
+    duplicate_blocked: bool
+    decided_at: str
 
 
 def compute_audit_hash(payload: Any) -> str:

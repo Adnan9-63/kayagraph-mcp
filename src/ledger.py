@@ -8,8 +8,9 @@ import logging
 import os
 import sqlite3
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from src.schemas import AmberEnvelope
 
@@ -367,6 +368,7 @@ class ProjectLedger:
         payload: dict[str, Any],
         run_id: str | None = None,
         scope_key: str | None = None,
+        initial_status: str = "pending",
     ) -> tuple[str, str, bool]:
         """Enqueue an idempotent action using deterministic UUIDv5 key."""
         idempotency_key = deterministic_idempotency_key(
@@ -387,8 +389,8 @@ class ProjectLedger:
                     cur.execute(
                         """
                         INSERT INTO action_outbox
-                            (outbox_id, idempotency_key, run_id, action_type, target_system, payload)
-                        VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                            (outbox_id, idempotency_key, run_id, action_type, target_system, payload, status)
+                        VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s)
                         ON CONFLICT (idempotency_key) DO NOTHING
                         RETURNING outbox_id
                         """,
@@ -399,6 +401,7 @@ class ProjectLedger:
                             action_type,
                             target_system,
                             payload_json,
+                            initial_status,
                         ),
                     )
                     inserted_row = cur.fetchone()
@@ -417,8 +420,8 @@ class ProjectLedger:
             cur = conn.execute(
                 """
                 INSERT INTO action_outbox
-                    (outbox_id, idempotency_key, run_id, action_type, target_system, payload)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (outbox_id, idempotency_key, run_id, action_type, target_system, payload, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (idempotency_key) DO NOTHING
                 """,
                 (
@@ -428,6 +431,7 @@ class ProjectLedger:
                     action_type,
                     target_system,
                     payload_json,
+                    initial_status,
                 ),
             )
             inserted = cur.rowcount == 1
@@ -439,6 +443,146 @@ class ProjectLedger:
                 outbox_id = str(row[0])
             conn.commit()
         return outbox_id, idempotency_key, inserted
+
+    def get_outbox_item(self, idempotency_key: str) -> dict[str, Any] | None:
+        if self.backend == "postgres":
+            import psycopg
+
+            with psycopg.connect(self._pg_conn_str) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT outbox_id, idempotency_key, run_id, action_type, target_system, payload, status FROM action_outbox WHERE idempotency_key = %s",
+                        (idempotency_key,),
+                    )
+                    row = cur.fetchone()
+                    if not row:
+                        return None
+                    return {
+                        "outbox_id": str(row[0]),
+                        "idempotency_key": str(row[1]),
+                        "run_id": str(row[2]) if row[2] else None,
+                        "action_type": row[3],
+                        "target_system": row[4],
+                        "payload": row[5],
+                        "status": row[6],
+                    }
+
+        with sqlite3.connect(self.sqlite_path) as conn:
+            row = conn.execute(
+                "SELECT outbox_id, idempotency_key, run_id, action_type, target_system, payload, status FROM action_outbox WHERE idempotency_key = ?",
+                (idempotency_key,),
+            ).fetchone()
+            if not row:
+                return None
+            return {
+                "outbox_id": str(row[0]),
+                "idempotency_key": str(row[1]),
+                "run_id": str(row[2]) if row[2] else None,
+                "action_type": row[3],
+                "target_system": row[4],
+                "payload": json.loads(row[5]),
+                "status": row[6],
+            }
+
+    def transition_outbox_action(
+        self,
+        *,
+        idempotency_key: str,
+        decision: Literal["APPROVED", "REJECTED"],
+        reviewer_id: str,
+        rationale: str,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Atomically transition AWAITING_HITL -> COMMITTED/REJECTED; block replay duplicates."""
+        target_status = "COMMITTED" if decision == "APPROVED" else "REJECTED"
+        decided_at = datetime.now(timezone.utc).isoformat()
+        existing = self.get_outbox_item(idempotency_key)
+        if existing is None:
+            raise KeyError(f"Outbox item not found for idempotency_key={idempotency_key}")
+
+        prev_status = str(existing["status"])
+        if prev_status in {"COMMITTED", "REJECTED"}:
+            cached = dict((existing["payload"] or {}).get("hitl_receipt") or {})
+            cached.setdefault("run_id", run_id or existing.get("run_id") or "")
+            cached.setdefault("outbox_id", existing["outbox_id"])
+            cached.setdefault("idempotency_key", idempotency_key)
+            cached.setdefault("decision", "APPROVED" if prev_status == "COMMITTED" else "REJECTED")
+            cached.setdefault("previous_status", prev_status)
+            cached.setdefault("current_status", prev_status)
+            cached.setdefault("reviewer_id", reviewer_id)
+            cached.setdefault("rationale", rationale)
+            cached.setdefault("decided_at", decided_at)
+            cached["duplicate_blocked"] = True
+            return cached
+
+        receipt = {
+            "run_id": run_id or existing.get("run_id") or "",
+            "outbox_id": existing["outbox_id"],
+            "idempotency_key": idempotency_key,
+            "decision": decision,
+            "previous_status": prev_status,
+            "current_status": target_status,
+            "reviewer_id": reviewer_id,
+            "rationale": rationale,
+            "duplicate_blocked": False,
+            "decided_at": decided_at,
+        }
+        updated_payload = dict(existing["payload"] or {})
+        updated_payload["hitl_receipt"] = receipt
+        payload_json = _canonical_json(updated_payload)
+
+        if self.backend == "postgres":
+            import psycopg
+
+            with psycopg.connect(self._pg_conn_str) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE action_outbox
+                        SET status = %s, payload = %s::jsonb, attempts = attempts + 1, updated_at = NOW()
+                        WHERE idempotency_key = %s AND status IN ('AWAITING_HITL', 'pending')
+                        RETURNING outbox_id
+                        """,
+                        (target_status, payload_json, idempotency_key),
+                    )
+                    updated_row = cur.fetchone()
+                conn.commit()
+            if updated_row is None:
+                return self.transition_outbox_action(
+                    idempotency_key=idempotency_key,
+                    decision=decision,
+                    reviewer_id=reviewer_id,
+                    rationale=rationale,
+                    run_id=run_id,
+                )
+        else:
+            with sqlite3.connect(self.sqlite_path) as conn:
+                cur = conn.execute(
+                    """
+                    UPDATE action_outbox
+                    SET status = ?, payload = ?, attempts = attempts + 1, updated_at = datetime('now')
+                    WHERE idempotency_key = ? AND status IN ('AWAITING_HITL', 'pending')
+                    """,
+                    (target_status, payload_json, idempotency_key),
+                )
+                changed = cur.rowcount == 1
+                conn.commit()
+            if not changed:
+                return self.transition_outbox_action(
+                    idempotency_key=idempotency_key,
+                    decision=decision,
+                    reviewer_id=reviewer_id,
+                    rationale=rationale,
+                    run_id=run_id,
+                )
+
+        self.append_audit(
+            tool_name="approve_or_reject_hitl_gate",
+            event_type=f"HITL_{target_status}",
+            payload=receipt,
+            run_id=run_id or existing.get("run_id"),
+        )
+        return receipt
 
     def append_audit(
         self,

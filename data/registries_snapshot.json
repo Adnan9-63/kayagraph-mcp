@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0.0",
+  "snapshot_date": "2026-12-01",
+  "public_oems": {
+    "eaton": {
+      "canonical_name": "Eaton Corporation plc",
+      "aliases": ["eaton", "eaton corp", "eaton corporation", "eaton electrical"],
+      "cik": "0001551182",
+      "ticker": "ETN",
+      "sam_uei": "J7K8M9N2P4Q1",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.68,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 250000000.0,
+      "csi_divisions": ["26"]
+    },
+    "trane": {
+      "canonical_name": "Trane Technologies plc",
+      "aliases": ["trane", "trane technologies", "trane commercial"],
+      "cik": "0001466258",
+      "ticker": "TT",
+      "sam_uei": "T4R8A2N6E9L3",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.71,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 200000000.0,
+      "csi_divisions": ["23"]
+    },
+    "carrier": {
+      "canonical_name": "Carrier Global Corporation",
+      "aliases": ["carrier", "carrier global"],
+      "cik": "0001783180",
+      "ticker": "CARR",
+      "sam_uei": "C2A9R5R1I7E4",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.74,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 180000000.0,
+      "csi_divisions": ["23"]
+    },
+    "cummins": {
+      "canonical_name": "Cummins Inc.",
+      "aliases": ["cummins", "cummins power"],
+      "cik": "0000026172",
+      "ticker": "CMI",
+      "sam_uei": "C8U3M1M6I9N5",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.72,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 220000000.0,
+      "csi_divisions": ["26"]
+    },
+    "schneider_electric": {
+      "canonical_name": "Schneider Electric SE / Square D",
+      "aliases": ["schneider", "schneider electric", "square d"],
+      "cik": null,
+      "ticker": "SU.PA",
+      "sam_uei": "S9C4H6N2E8D1",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.70,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 200000000.0,
+      "csi_divisions": ["26"]
+    }
+  },
+  "regional_contractors": {
+    "apex_electrical": {
+      "canonical_name": "Apex Electrical Systems, Inc.",
+      "aliases": ["apex", "apex electrical", "apex electrical systems"],
+      "sam_uei": "A1P9E4X7L2C8",
+      "sam_exclusion_active": false,
+      "emr_rating": 1.18,
+      "osha_citations_3yr": 2,
+      "bonding_capacity_usd": 4500000.0,
+      "csi_divisions": ["26"],
+      "notes": "Elevated EMR (>1.0) and 2 OSHA serious citations in trailing 36 months."
+    },
+    "meridian_power": {
+      "canonical_name": "Meridian Power & Distribution Corp.",
+      "aliases": ["meridian", "meridian power", "meridian power & distribution"],
+      "sam_uei": "M3R8I5D2A7N6",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.84,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 25000000.0,
+      "csi_divisions": ["26"],
+      "notes": "Clean safety record; authorized Square D distributor."
+    },
+    "sentinel_switchgear": {
+      "canonical_name": "Sentinel Switchgear & Controls LLC",
+      "aliases": ["sentinel", "sentinel switchgear", "sentinel switchgear & controls"],
+      "sam_uei": "S5E2N9T4I1L8",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.79,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 35000000.0,
+      "csi_divisions": ["26"],
+      "notes": "Clean safety record; Eaton Magnum DS Platinum Partner."
+    },
+    "cascade_mechanical": {
+      "canonical_name": "Cascade Mechanical Equipment Inc.",
+      "aliases": ["cascade", "cascade mechanical", "cascade mechanical equipment"],
+      "sam_uei": "C6A4S8C2A9D3",
+      "sam_exclusion_active": false,
+      "emr_rating": 1.06,
+      "osha_citations_3yr": 1,
+      "bonding_capacity_usd": 6000000.0,
+      "csi_divisions": ["23"],
+      "notes": "EMR slightly above 1.0."
+    },
+    "pacific_hvac": {
+      "canonical_name": "Pacific HVAC Systems Group",
+      "aliases": ["pacific hvac", "pacific hvac systems"],
+      "sam_uei": "P7A3C5I9F2H4",
+      "sam_exclusion_active": false,
+      "emr_rating": 0.81,
+      "osha_citations_3yr": 0,
+      "bonding_capacity_usd": 20000000.0,
+      "csi_divisions": ["23"],
+      "notes": "Clean safety record; Trane authorized partner."
+    }
+  }
+}

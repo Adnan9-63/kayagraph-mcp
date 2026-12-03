@@ -11,7 +11,7 @@ import sys
 import time
 import uuid
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import uvicorn
 from mcp.server.mcpserver import MCPServer
@@ -22,14 +22,38 @@ from src.engines.z3_compiler import discover_equivalents, evaluate_submittal
 from src.ledger import ProjectLedger
 from src.schemas import (
     AmberEnvelope,
+    BidLevelingReport,
     ComplianceVerdict,
+    DeliveryRiskReport,
     EquivalentCandidate,
+    HITLGateReceipt,
+    PackageAuditReport,
+    ProductDiscoveryReport,
+    SpecAuditReport,
     SpecConstraint,
     SubmittalFact,
     Telemetry,
+    VendorPrequalReport,
     VerifiedCitation,
     compute_audit_hash,
 )
+from src.specialists.bid_leveler import (
+    level_procurement_bids as _level_procurement_bids,
+)
+from src.specialists.delivery_risk import (
+    forecast_delivery_risk as _forecast_delivery_risk,
+)
+from src.specialists.orchestrator import (
+    approve_or_reject_hitl_gate as _approve_or_reject_hitl_gate,
+    run_full_package_audit as _run_full_package_audit,
+)
+from src.specialists.product_discovery import (
+    discover_equivalent_products as _discover_equivalent_products,
+)
+from src.specialists.spec_auditor import (
+    audit_spec_compliance as _audit_spec_compliance,
+)
+from src.specialists.vendor_prequal import prequalify_vendor as _prequalify_vendor
 
 mcp = MCPServer("KayaGraphMCP")
 
@@ -106,6 +130,11 @@ def _build_envelope(
     )
     get_ledger().record_run(envelope, project_id=project_id)
     return envelope
+
+
+# ---------------------------------------------------------------------------
+# Milestone 1 Core Tools
+# ---------------------------------------------------------------------------
 
 
 @mcp.tool(
@@ -196,7 +225,7 @@ def evaluate_spec_compliance(
 
 
 @mcp.tool(
-    description="Run inverse Z3 equivalent discovery over OEM catalog entries.",
+    description="Run inverse Z3 equivalent discovery over custom OEM catalog entries.",
     structured_output=True,
 )
 def discover_oem_equivalents(
@@ -261,6 +290,160 @@ def verify_claim_grounding(
         citations=[citation] if citation.verified else [],
         latency_ms=latency_ms,
         model_name="onnx-nli-deberta-v3-small-quint8-avx2",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Milestone 2: 5 Vertical Specialists + Orchestrator + HITL Gate (7 Tools)
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool(
+    description="Specialist 1: Parse spec and submittal/bid PDFs, run Z3 compliance audit, and verify citations via ONNX NLI.",
+    structured_output=True,
+)
+def audit_spec_compliance(
+    spec_pdf_path: str,
+    submittal_pdf_path: str,
+    vendor_id: str | None = None,
+    constraints: list[SpecConstraint] | None = None,
+    submittal_facts: list[SubmittalFact] | None = None,
+    deployment_mode: str = "cloud",
+    use_llm: bool = False,
+) -> AmberEnvelope[SpecAuditReport]:
+    return _audit_spec_compliance(
+        spec_pdf_path=spec_pdf_path,
+        submittal_pdf_path=submittal_pdf_path,
+        vendor_id=vendor_id,
+        constraints=constraints,
+        submittal_facts=submittal_facts,
+        deployment_mode=deployment_mode,
+        use_llm=use_llm,
+        ledger=get_ledger(),
+    )
+
+
+@mcp.tool(
+    description="Specialist 2: Level multi-vendor bid PDFs using 3-state pricing, subtotal integrity audit, and exclusion allowances.",
+    structured_output=True,
+)
+def level_procurement_bids(
+    bid_pdf_paths: list[str],
+    level_to_copper_bus: bool = True,
+) -> AmberEnvelope[BidLevelingReport]:
+    return _level_procurement_bids(
+        bid_pdf_paths=bid_pdf_paths,
+        level_to_copper_bus=level_to_copper_bus,
+        ledger=get_ledger(),
+    )
+
+
+@mcp.tool(
+    description="Specialist 3: Run 10,000-trial vectorized PERT/Beta Monte Carlo CPM schedule & delay risk forecast.",
+    structured_output=True,
+)
+def forecast_delivery_risk(
+    vendor_id: str,
+    equipment_family: str,
+    target_energization_date: str,
+    order_date: str = "2026-12-03",
+    quoted_lead_weeks: float | None = None,
+    submittal_compliant: bool = True,
+    include_fwt: bool = True,
+    daily_delay_cost_usd: float = 500_000.0,
+) -> AmberEnvelope[DeliveryRiskReport]:
+    return _forecast_delivery_risk(
+        vendor_id=vendor_id,
+        equipment_family=equipment_family,
+        target_energization_date=target_energization_date,
+        order_date=order_date,
+        quoted_lead_weeks=quoted_lead_weeks,
+        submittal_compliant=submittal_compliant,
+        include_fwt=include_fwt,
+        daily_delay_cost_usd=daily_delay_cost_usd,
+        ledger=get_ledger(),
+    )
+
+
+@mcp.tool(
+    description="Specialist 4: Discover and rank compliant OEM catalog equivalents via Inverse Z3.",
+    structured_output=True,
+)
+def discover_equivalent_products(
+    constraints: list[SpecConstraint],
+    category: str | None = None,
+    baseline_lead_weeks: float | None = None,
+) -> AmberEnvelope[ProductDiscoveryReport]:
+    return _discover_equivalent_products(
+        constraints=constraints,
+        category=category,
+        baseline_lead_weeks=baseline_lead_weeks,
+        ledger=get_ledger(),
+    )
+
+
+@mcp.tool(
+    description="Specialist 5: Pre-qualify a vendor against SEC EDGAR (cloud) and SAM/OSHA registry snapshot (private/cloud) with strict abstention.",
+    structured_output=True,
+)
+def prequalify_vendor(
+    vendor_name: str,
+    csi_division: str = "26",
+    deployment_mode: str = "cloud",
+) -> AmberEnvelope[VendorPrequalReport]:
+    return _prequalify_vendor(
+        vendor_name=vendor_name,
+        csi_division=csi_division,
+        deployment_mode=deployment_mode,
+        ledger=get_ledger(),
+    )
+
+
+@mcp.tool(
+    description="Orchestrator: Run full isolated closed-loop package audit emitting Grounded RFIs, Procore/P6 patch, and staged HITL outbox entry.",
+    structured_output=True,
+)
+def run_full_package_audit(
+    project_dir: str,
+    target_energization_date: str,
+    daily_delay_cost_usd: float = 500_000.0,
+    deployment_mode: str = "cloud",
+    order_date: str = "2026-12-03",
+    spec_pdf_path: str | None = None,
+    bid_pdf_paths: list[str] | None = None,
+    use_llm: bool = False,
+) -> AmberEnvelope[PackageAuditReport]:
+    return _run_full_package_audit(
+        project_dir=project_dir,
+        target_energization_date=target_energization_date,
+        daily_delay_cost_usd=daily_delay_cost_usd,
+        deployment_mode=deployment_mode,
+        order_date=order_date,
+        spec_pdf_path=spec_pdf_path,
+        bid_pdf_paths=bid_pdf_paths,
+        use_llm=use_llm,
+        ledger=get_ledger(),
+    )
+
+
+@mcp.tool(
+    description="HITL Gate: Atomically commit or reject a staged outbox action with deterministic idempotency replay protection.",
+    structured_output=True,
+)
+def approve_or_reject_hitl_gate(
+    run_id: str,
+    idempotency_key: str,
+    decision: Literal["APPROVED", "REJECTED"],
+    reviewer_id: str,
+    rationale: str,
+) -> AmberEnvelope[HITLGateReceipt]:
+    return _approve_or_reject_hitl_gate(
+        run_id=run_id,
+        idempotency_key=idempotency_key,
+        decision=decision,
+        reviewer_id=reviewer_id,
+        rationale=rationale,
+        ledger=get_ledger(),
     )
 
 

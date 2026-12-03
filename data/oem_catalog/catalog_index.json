@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "generated_from": "Verified OEM Technical Guides & Spec Sheets",
+  "entries": [
+    {
+      "catalog_id": "EATON-PRLX-65AL",
+      "category": "switchboard",
+      "manufacturer": "Eaton",
+      "model_number": "Pow-R-Line Xpert PRLX (Standard 65 kAIC Al)",
+      "oem_doc_id": "DG015001EN",
+      "p50_lead_weeks": 28.0,
+      "facts": {
+        "sccr_kaic": 65.0,
+        "bus_material": "aluminum",
+        "fwt_included": false,
+        "ul_standard": "UL 891",
+        "voltage_v": 480.0,
+        "ambient_temp_c": 40.0,
+        "enclosure_nema": "1",
+        "space_heaters": false
+      }
+    },
+    {
+      "catalog_id": "EATON-PRLX-100CU",
+      "category": "switchboard",
+      "manufacturer": "Eaton",
+      "model_number": "Pow-R-Line Xpert PRLX (100 kAIC Copper Spec Grade)",
+      "oem_doc_id": "DG015001EN",
+      "p50_lead_weeks": 30.0,
+      "facts": {
+        "sccr_kaic": 100.0,
+        "bus_material": "copper",
+        "fwt_included": true,
+        "ul_standard": "UL 891",
+        "voltage_v": 480.0,
+        "ambient_temp_c": 40.0,
+        "enclosure_nema": "3R",
+        "space_heaters": true
+      }
+    },
+    {
+      "catalog_id": "EATON-MDS-100CU",
+      "category": "switchboard",
+      "manufacturer": "Eaton",
+      "model_number": "Magnum DS Low-Voltage Switchgear (100 kAIC Copper)",
+      "oem_doc_id": "TD019001EN",
+      "p50_lead_weeks": 32.0,
+      "facts": {
+        "sccr_kaic": 100.0,
+        "bus_material": "copper",
+        "fwt_included": true,
+        "ul_standard": "UL 1558",
+        "voltage_v": 480.0,
+        "ambient_temp_c": 40.0,
+        "enclosure_nema": "1",
+        "space_heaters": true
+      }
+    },
+    {
+      "catalog_id": "SCHNEIDER-QED2-100CU",
+      "category": "switchboard",
+      "manufacturer": "Schneider Electric",
+      "model_number": "Square D QED-2 Switchboard (100 kAIC Copper)",
+      "oem_doc_id": "2700CT1101",
+      "p50_lead_weeks": 48.0,
+      "facts": {
+        "sccr_kaic": 100.0,
+        "bus_material": "copper",
+        "fwt_included": true,
+        "ul_standard": "UL 891",
+        "voltage_v": 480.0,
+        "ambient_temp_c": 40.0,
+        "enclosure_nema": "1",
+        "space_heaters": true
+      }
+    },
+    {
+      "catalog_id": "TRANE-RTHD-300PSIG",
+      "category": "chiller",
+      "manufacturer": "Trane",
+      "model_number": "Series R Optimus Model RTHD (300 Ton, 300 psig)",
+      "oem_doc_id": "RTHD-SVX01G-EN",
+      "p50_lead_weeks": 24.0,
+      "facts": {
+        "waterbox_pressure_psig": 300.0,
+        "refrigerant": "R-513A",
+        "fwt_included": true,
+        "ahri_550_590": true,
+        "voltage_v": 480.0
+      }
+    },
+    {
+      "catalog_id": "TRANE-RTHD-150PSIG",
+      "category": "chiller",
+      "manufacturer": "Trane",
+      "model_number": "Series R Model RTHD (Standard 150 psig)",
+      "oem_doc_id": "RTHD-SVX01G-EN",
+      "p50_lead_weeks": 22.0,
+      "facts": {
+        "waterbox_pressure_psig": 150.0,
+        "refrigerant": "R-134a",
+        "fwt_included": false,
+        "ahri_550_590": true,
+        "voltage_v": 480.0
+      }
+    },
+    {
+      "catalog_id": "CAT-3516C-2500KW",
+      "category": "generator",
+      "manufacturer": "Caterpillar",
+      "model_number": "Cat 3516C Diesel Generator Set (2500 ekW)",
+      "oem_doc_id": "LEHE1343",
+      "p50_lead_weeks": 36.0,
+      "facts": {
+        "standby_kw": 2500.0,
+        "voltage_v": 480.0,
+        "frequency_hz": 60.0,
+        "fwt_included": true
+      }
+    }
+  ]
+}
