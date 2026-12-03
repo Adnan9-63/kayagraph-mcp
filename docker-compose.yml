@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kayagraph-postgres
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kayagraph}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kayagraph_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-kayagraph}
+      HF_HUB_DISABLE_XET: "1"
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=30
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - kayagraph_pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kayagraph} -d ${POSTGRES_DB:-kayagraph}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mcp-server:
+    image: python:3.12-slim
+    container_name: kayagraph-mcp-server
+    profiles: ["server"]
+    working_dir: /app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HF_HUB_DISABLE_XET: "1"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kayagraph}:${POSTGRES_PASSWORD:-kayagraph_dev}@postgres:5432/${POSTGRES_DB:-kayagraph}
+      MCP_TRANSPORT: http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    command: ["python", "-m", "src.server", "--transport", "http"]
+
+volumes:
+  kayagraph_pgdata:
