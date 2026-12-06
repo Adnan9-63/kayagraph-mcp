@@ -447,6 +447,203 @@ async def test_api_bridge_endpoints_upload_and_mcp_mounted(tmp_path: Path) -> No
                 await session.initialize()
                 tools_res = await session.list_tools()
                 assert len(tools_res.tools) >= 8
+                for t in tools_res.tools:
+                    assert t.output_schema is not None
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+# ---------------------------------------------------------------------------
+# Suite 5: Unseen Standby Diesel Generator (2500 kW / CSI 26 32 13) Judge Test
+# ---------------------------------------------------------------------------
+
+
+def _build_unseen_generator_pdfs(work_dir: Path) -> tuple[Path, Path]:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import LETTER
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    bids_dir = work_dir / "bids"
+    bids_dir.mkdir(parents=True, exist_ok=True)
+    styles = getSampleStyleSheet()
+    title_style = styles["Title"]
+    h2 = styles["Heading2"]
+    body = styles["BodyText"]
+
+    spec_pdf = work_dir / "CSI_26_32_13_Generator_Spec.pdf"
+    spec_story = [
+        Paragraph("SECTION 26 32 13 — PACKAGED ENGINE GENERATORS (STANDBY DIESEL)", title_style),
+        Spacer(1, 0.2 * inch),
+        Paragraph("PART 2 PRODUCTS", h2),
+        Paragraph(
+            "2.1 RATED OUTPUT: Provide one packaged standby diesel generator set rated minimum "
+            "2,500 kW continuous standby duty at 480Y/277V, 3-phase, 60 Hz.",
+            body,
+        ),
+        Spacer(1, 0.1 * inch),
+        Paragraph(
+            "2.2 EMERGENCY POWER STANDARD: Generator system and controls shall comply strictly "
+            "with NFPA 110, Level 1, Type 10 (10-second start and rated load acceptance).",
+            body,
+        ),
+        Spacer(1, 0.1 * inch),
+        Paragraph(
+            "2.8 TESTING: Factory Witness Testing (FWT) at manufacturer full-load test cell "
+            "shall be included in base vendor scope.",
+            body,
+        ),
+    ]
+    SimpleDocTemplate(str(spec_pdf), pagesize=LETTER).build(spec_story)
+
+    bid_pdf = bids_dir / "bid_titan_generator.pdf"
+    tech_tbl = Table(
+        [
+            ["Parameter", "Proposed Vendor Value"],
+            ["Equipment Model", "Cummins QSK60G14 Standby Generator Set"],
+            ["Rated Output", "2,500 kW standby at 480Y/277V 60 Hz"],
+            [
+                "Emergency Compliance",
+                "NFPA 110 Level 2 Type 60 (non-compliant for Level 1 Type 10)",
+            ],
+            ["Factory Witness Testing", "FWT full-load witness testing included"],
+        ],
+        colWidths=[2.4 * inch, 4.3 * inch],
+    )
+    tech_tbl.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F3A5F")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    price_tbl = Table(
+        [
+            ["Line", "Scope Description", "Qty / Unit", "Quoted Price (USD)"],
+            ["L1", "2500 kW Packaged Diesel Generator Set", "1 EA", "$1,240,000.00"],
+            ["L2", "Sound-Attenuated Enclosure & Sub-Base Tank", "1 Lot", "$140,000.00"],
+            ["L3", "Crane Rigging & Site Offloading", "1 Lot", "EXCLUDED (by others)"],
+            ["L4", "Factory Witness Testing (FWT)", "1 LS", "$60,000.00"],
+            ["TOTAL", "Stated Lump-Sum Bid Total", "1 LS", "$1,420,000.00"],
+        ],
+        colWidths=[0.65 * inch, 3.65 * inch, 0.9 * inch, 1.5 * inch],
+    )
+    price_tbl.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F3A5F")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    bid_story = [
+        Paragraph("COMMERCIAL QUOTATION: Q-TITAN-2500KW", title_style),
+        Paragraph("<b>Vendor:</b> Titan Standby Generation Corp.", body),
+        Paragraph("<b>Project:</b> Hyperscale Campus Standby Power — 2500 kW Diesel", body),
+        Paragraph("<b>Reference Specification:</b> CSI 26 32 13", body),
+        Paragraph("<b>Proposed OEM Product Family:</b> Cat 3516C / Standby 2500 kW", body),
+        Paragraph("<b>Headline Bid Total:</b> $1,420,000.00", body),
+        Paragraph("<b>Quoted Factory Lead Time:</b> 34 weeks ARO", body),
+        Spacer(1, 0.2 * inch),
+        Paragraph("SECTION 1 — TECHNICAL SCHEDULE", h2),
+        tech_tbl,
+        PageBreak(),
+        Paragraph("SECTION 2 — ITEMIZED PRICING SCHEDULE", h2),
+        price_tbl,
+        PageBreak(),
+        Paragraph("SECTION 3 — COMMERCIAL TERMS & EXCLUSIONS", h2),
+        Paragraph(
+            "Footnote 1: Heavy crane rigging and jobsite pad offloading are excluded by others.",
+            body,
+        ),
+    ]
+    SimpleDocTemplate(str(bid_pdf), pagesize=LETTER).build(bid_story)
+    return spec_pdf, bid_pdf
+
+
+@pytest.mark.asyncio
+async def test_eval_suite_5_unseen_generator_upload_and_mcp(tmp_path: Path) -> None:
+    """Anti-overfitting proof: cold unseen 2500 kW CSI 26 32 13 generator through upload API & MCP."""
+    spec_pdf, bid_pdf = _build_unseen_generator_pdfs(tmp_path / "unseen_gen_pkg")
+
+    port = _free_port()
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "src.api_bridge:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT_DIR),
+        env={**os.environ, "HF_HUB_DISABLE_XET": "1"},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                    break
+            except OSError:
+                time.sleep(0.2)
+
+        # 1. Cold execution via POST /api/audit/upload
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            with spec_pdf.open("rb") as fs, bid_pdf.open("rb") as fb:
+                r_up = await client.post(
+                    f"{base}/api/audit/upload",
+                    data={"deployment_mode": "private", "target_energization_date": "2027-12-01"},
+                    files=[
+                        ("spec_file", (spec_pdf.name, fs, "application/pdf")),
+                        ("bid_files", (bid_pdf.name, fb, "application/pdf")),
+                    ],
+                )
+        assert r_up.status_code == 200
+        up = r_up.json()
+        assert up["status"] == "needs_human_review"
+        up_bid = up["result"]["bid_leveling"]["bids"][0]
+        assert up_bid["stated_total_usd"] == 1_420_000.0
+        assert up_bid["computed_subtotal_usd"] == 1_440_000.0
+        assert up_bid["subtotal_discrepancy_usd"] == 20_000.0
+        assert up_bid["subtotal_valid"] is False
+        assert up_bid["excluded_addbacks_usd"] >= 45_000.0
+        assert any(a["category"] == "crane_rigging" for a in up_bid["adjustments"])
+
+        up_spec = up["result"]["spec_audits"][0]
+        assert up_spec["verdict"]["overall_status"] == "DEVIATION"
+        assert any("NFPA110" in cid for cid in up_spec["verdict"]["violated_clauses"])
+
+        # 2. Cold execution via MCP Streamable HTTP (/mcp)
+        async with streamable_http_client(f"{base}/mcp") as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                mcp_res = await session.call_tool(
+                    "run_full_package_audit",
+                    {
+                        "project_dir": str(spec_pdf.parent),
+                        "spec_pdf_path": str(spec_pdf),
+                        "bid_pdf_paths": [str(bid_pdf)],
+                        "target_energization_date": "2027-12-01",
+                        "deployment_mode": "private",
+                    },
+                )
+        assert mcp_res.is_error is False
+        assert mcp_res.structured_content is not None
+        sc = mcp_res.structured_content
+        assert sc["status"] == "needs_human_review"
+        mcp_bid = sc["result"]["bid_leveling"]["bids"][0]
+        assert mcp_bid["subtotal_discrepancy_usd"] == 20_000.0
+        assert mcp_bid["excluded_addbacks_usd"] >= 45_000.0
+        mcp_spec = sc["result"]["spec_audits"][0]
+        assert mcp_spec["verdict"]["overall_status"] == "DEVIATION"
+        assert any("NFPA110" in cid for cid in mcp_spec["verdict"]["violated_clauses"])
     finally:
         proc.terminate()
         try:

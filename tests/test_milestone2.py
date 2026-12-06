@@ -121,7 +121,63 @@ def test_llm_router_firewall_airgap_and_telemetry() -> None:
     assert telemetry.tokens_out == 24
     assert telemetry.cost_usd == 0.0
 
-    # 3. Anchor expansion back to exact page & sentence
+    # 3. Cloud mode (gemini-3.5-flash-lite) 6-decimal sub-cent cost & zero Ollama-only kwargs
+    def _mock_gemini_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        assert body["model"] == "gemini-3.5-flash-lite"
+        assert "reasoning_effort" not in body
+        assert "think" not in body
+        assert "keep_alive" not in body
+        assert "options" not in body
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-gem-mock",
+                "object": "chat.completion",
+                "created": 1700000001,
+                "model": "gemini-3.5-flash-lite",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {
+                                    "vendor": "Apex",
+                                    "sccr_kaic": 65.0,
+                                    "anchor": "65 kAIC",
+                                }
+                            ),
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 835, "completion_tokens": 51, "total_tokens": 886},
+            },
+        )
+
+    cloud_http = httpx.Client(transport=httpx.MockTransport(_mock_gemini_handler))
+    cloud_router = LLMRouter(deployment_mode="cloud", api_key="test-key", http_client=cloud_http)
+    assert cloud_router.model == "gemini-3.5-flash-lite"
+    cloud_kwargs = cloud_router.build_request_kwargs(
+        system_prompt="Extract short anchor only.",
+        untrusted_text="65 kAIC",
+        schema_model=_CompactAnchor,
+        doc_id="bid_a",
+    )
+    assert "reasoning_effort" not in cloud_kwargs
+    assert "extra_body" not in cloud_kwargs
+    cloud_parsed, cloud_tel = cloud_router.extract_structured(
+        system_prompt="Extract short anchor only.",
+        untrusted_text="65 kAIC",
+        schema_model=_CompactAnchor,
+        doc_id="bid_a",
+    )
+    assert cloud_parsed.sccr_kaic == 65.0
+    assert cloud_tel.model == "gemini-3.5-flash-lite"
+    assert cloud_tel.cost_usd == pytest.approx(0.000378, abs=1e-9)
+
+    # 4. Anchor expansion back to exact page & sentence
     expanded = expand_anchor_to_span(
         "65 kAIC",
         [{"page": 1, "text": "Switchboard rated 65 kAIC symmetrical. Copper excluded.", "blocks": []}],
@@ -407,8 +463,8 @@ async def test_mcp_v2_all_tools_stdio_and_http() -> None:
             tools_res = await session.list_tools()
             tools_by_name = {t.name: t for t in tools_res.tools}
             assert expected_tools.issubset(set(tools_by_name.keys()))
-            for tname in expected_tools:
-                assert tools_by_name[tname].output_schema is not None
+            for t in tools_res.tools:
+                assert t.output_schema is not None, f"Tool {t.name} missing output_schema (stdio)"
 
             pq_res = await session.call_tool(
                 "prequalify_vendor",
@@ -458,6 +514,8 @@ async def test_mcp_v2_all_tools_stdio_and_http() -> None:
                 tools_res = await session.list_tools()
                 tools_by_name = {t.name: t for t in tools_res.tools}
                 assert expected_tools.issubset(set(tools_by_name.keys()))
+                for t in tools_res.tools:
+                    assert t.output_schema is not None, f"Tool {t.name} missing output_schema (HTTP)"
 
                 risk_res = await session.call_tool(
                     "forecast_delivery_risk",

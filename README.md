@@ -69,6 +69,15 @@ uv run uvicorn src.api_bridge:app --host 127.0.0.1 --port 8000
 cd ui && npm install && npm run dev
 ```
 
+Or launch both servers together with a single warm-up script (`:8000` + `:3000` standalone):
+```bash
+# macOS / Linux
+./scripts/start_demo.sh
+
+# Windows PowerShell
+.\scripts\start_demo.ps1
+```
+
 ### (b) 1-Command Docker Compose (Cloud Hybrid Default)
 
 ```bash
@@ -98,15 +107,25 @@ docker compose --profile airgap up --build
 
 ## Models, Cost & Latency (`evals/BENCHMARK_REPORT.md`)
 
-Measured on Windows (i7-1355U, 16 GB RAM, CPU-only, `OLLAMA_KV_CACHE_TYPE=q8_0`).
+Measured live on Windows (i7-1355U, 16 GB RAM, CPU-only, `OLLAMA_KV_CACHE_TYPE=q8_0`).
 
 | Mode | Model | Status | Latency | Tokens (In / Out) | Cost (USD) | Peak RSS | Field Accuracy |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| Deterministic (Z3 + ONNX) | `kayagraph-orchestrator-v2` | measured | 16,351.9 ms | 0 / 0 | $0.0000 | 427.7 MB | 100.0% |
-| Cloud Hybrid | `gemini-2.5-flash` | skipped (`GEMINI_API_KEY` not configured) | — | — | — | — | — |
-| Air-Gapped Private (Ollama) | `qwen3:4b` | measured | 168,082.5 ms | 823 / 117 | $0.0000 | 70.4 MB* | 100.0% |
+| Deterministic (Z3 + ONNX) | `kayagraph-orchestrator-v2` | measured | 2,561.4 ms | 0 / 0 | $0.0000 | 420.8 MB | 100.0% |
+| Cloud Hybrid | `gemini-3.5-flash-lite` | measured | 7,280.5 ms | 835 / 72 | $0.000431 | 427.6 MB | 100.0% |
+| Air-Gapped Private (Ollama) | `qwen3:4b` | measured | 175,666.5 ms | 823 / 117 | $0.0000 | 427.5 MB* | 100.0% |
 
-*\*`70.4 MB` is Python client process RSS during the probe; `ollama ps` reports `3.2 GB` (`qwen3:4b`, `4096` ctx) inside the Ollama CPU runner. Anchor span expansion hit rate on `qwen3:4b`: `100.0%` (`3/3` Z3 violations surfaced).*
+*\*`427.5 MB` is Python process RSS during the end-to-end suite; inside the air-gapped runner, Ollama loads `qwen3:4b` at `num_ctx=4096`. Both `gemini-3.5-flash-lite` and air-gapped `qwen3:4b` achieved `100.0%` extraction accuracy, `100.0%` anchor-span hit rate, and surfaced all `3/3` Z3 violations.*
+
+---
+
+## Visual Verification & Risk Charts (`docs/assets/`)
+
+![Leveled Bid Waterfall](docs/assets/01_leveled_bid_waterfall.png)
+
+![Monte Carlo Delivery Risk](docs/assets/02_monte_carlo_delivery_risk.png)
+
+![Verification Scorecard](docs/assets/03_verification_scorecard.png)
 
 ---
 
@@ -114,9 +133,10 @@ Measured on Windows (i7-1355U, 16 GB RAM, CPU-only, `OLLAMA_KV_CACHE_TYPE=q8_0`)
 
 | Suite / Metric | Measured Result |
 | :--- | ---: |
-| Full Pytest Suite (`tests/` + `evals/`) | **21 / 21 passed** (zero warnings) |
+| Full Pytest Suite (`tests/` + `evals/`) | **22 / 22 passed** (zero warnings) |
 | Golden Pack A (`Div 26 Switchboards`) | 3/3 Z3 violations caught; `$15,000` subtotal mismatch caught; Rank Flip `#1 -> #3` (`$1,190,000` -> `$1,550,500`); P80 slip & Inverse-Z3 equivalent found |
 | Unseen Holdout Pack B (`Div 23 Chillers`, `UFGS 23 64 10`) | Cascade `150 psig` & FWT violations + `$12,000` math mismatch caught zero-shot |
+| Unseen Holdout Generator (`Div 26 32 13`, `2500 kW` Upload & MCP) | Cold `POST /api/audit/upload` + `/mcp` catches NFPA 110 deviation, crane rigging exclusion, and `$20,000` math error |
 | Adversarial Suite | Fake SKU (`EATON-MDS-999X-FAKE`) rejected; unknown vendor (`Phantom Switchgear LLC`) abstained (`NO_MATCH_FOUND`, confidence `0.15`); fake CSI (`26 99 99`) `0` citations; prompt injection blocked; 25-trial bid math fuzzing `0.00%` error; non-loopback air-gap socket blocked |
 | Citation Grounding % | **100.00% (87 / 87)** |
 | Abstention Precision | **100.00%** |

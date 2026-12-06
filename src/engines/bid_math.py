@@ -117,7 +117,7 @@ def level_single_bid(
         cit = fn_cits.get(idx)
         if cit is not None:
             citations.append(cit)
-        if any(k in low_fn for k in ("by others", "fob factory", "excluded")):
+        if any(k in low_fn for k in ("by others", "fob factory", "excluded", "not included", "omitted")):
             for cat in _detect_scope_categories(fn):
                 if cat in applied_categories or cat not in allowance_table:
                     continue

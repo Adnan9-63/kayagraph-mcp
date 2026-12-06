@@ -24,18 +24,20 @@ from src.schemas import Telemetry
 TModel = TypeVar("TModel", bound=BaseModel)
 
 DEFAULT_CLOUD_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-DEFAULT_CLOUD_MODEL = "gemini-2.5-flash"
+DEFAULT_CLOUD_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_PRIVATE_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_PRIVATE_MODEL = "qwen3:4b"
 
-# Approximate token pricing per 1M tokens (USD) for telemetry estimation
-_MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
-    "gemini-2.5-flash": (0.15, 0.60),
-    "gemini-2.5-pro": (1.25, 10.00),
-    "gpt-4o-mini": (0.15, 0.60),
-    "qwen3:4b": (0.0, 0.0),
-    "qwen3:8b": (0.0, 0.0),
+# Token pricing per 1M tokens (USD) for exact sub-cent telemetry reporting
+MODEL_PRICING_PER_1M: dict[str, dict[str, float]] = {
+    "gemini-3.5-flash-lite": {"input_per_1m": 0.30, "output_per_1m": 2.50},
+    "gemini-3.5-flash": {"input_per_1m": 0.30, "output_per_1m": 2.50},
+    "gemini-3.5-pro": {"input_per_1m": 1.25, "output_per_1m": 10.00},
+    "gpt-4o-mini": {"input_per_1m": 0.15, "output_per_1m": 0.60},
+    "qwen3:4b": {"input_per_1m": 0.0, "output_per_1m": 0.0},
+    "qwen3:8b": {"input_per_1m": 0.0, "output_per_1m": 0.0},
 }
+_MODEL_PRICING_PER_1M = MODEL_PRICING_PER_1M
 
 _FIREWALL_SYSTEM_PREAMBLE = (
     "You are an AEC specification and bid structured data extractor. "
@@ -178,8 +180,12 @@ def expand_anchor_to_span(
 
 
 def _estimate_cost_usd(model: str, tokens_in: int, tokens_out: int) -> float:
-    rates = _MODEL_PRICING_PER_1M.get(model, (0.0, 0.0))
-    return round((tokens_in / 1_000_000.0) * rates[0] + (tokens_out / 1_000_000.0) * rates[1], 6)
+    rates = MODEL_PRICING_PER_1M.get(model, {"input_per_1m": 0.0, "output_per_1m": 0.0})
+    return round(
+        (tokens_in / 1_000_000.0) * rates["input_per_1m"]
+        + (tokens_out / 1_000_000.0) * rates["output_per_1m"],
+        6,
+    )
 
 
 class LLMRouter:

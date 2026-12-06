@@ -1,14 +1,14 @@
 # KayaGraph MCP — Milestone 4 Benchmark & Calibration Report
 
-Generated: `2026-12-03T18:21:24.495633+00:00` | `OLLAMA_KV_CACHE_TYPE=q8_0`
+Generated: `2026-12-06T06:43:34.102993+00:00` | `OLLAMA_KV_CACHE_TYPE=q8_0`
 
 ## Execution Mode Comparison (Real Measured Metrics Only)
 
 | Mode | Model | Status | Latency | Tokens (In / Out) | Cost (USD) | Peak RSS | Field Accuracy |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| Deterministic (Z3 + ONNX) | `kayagraph-orchestrator-v2` | measured | 16351.9 ms | 0 / 0 | $0.0000 | 427.7 MB | 100.0% |
-| Cloud Hybrid | `gemini-2.5-flash` | skipped (GEMINI_API_KEY not configured in environment/.env) | — | — | — | — | — |
-| Air-Gapped Private (Ollama) | `qwen3:4b` | measured | 168082.5 ms | 823 / 117 | $0.0000 | 70.4 MB | 100.0% |
+| Deterministic (Z3 + ONNX) | `kayagraph-orchestrator-v2` | measured | 2561.4 ms | 0 / 0 | $0.0000 | 420.8 MB | 100.0% |
+| Cloud Hybrid | `gemini-3.5-flash-lite` | measured | 7280.5 ms | 835 / 72 | $0.000431 | 427.6 MB | 100.0% |
+| Air-Gapped Private (Ollama) | `qwen3:4b` | measured | 175666.5 ms | 823 / 117 | $0.0000 | 427.5 MB | 100.0% |
 
 ## Calibration & Selective Abstention Metrics
 

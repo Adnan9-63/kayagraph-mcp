@@ -1,34 +1,46 @@
 {
-  "generated_at": "2026-12-03T18:21:24.495633+00:00",
+  "generated_at": "2026-12-06T06:43:34.102993+00:00",
   "ollama_kv_cache_type": "q8_0",
   "modes": {
     "deterministic": {
       "status": "measured",
       "deployment_mode": "deterministic",
       "model": "kayagraph-orchestrator-v2",
-      "latency_ms": 16351.93,
+      "latency_ms": 2561.41,
       "tokens_in": 0,
       "tokens_out": 0,
       "cost_usd": 0.0,
-      "peak_rss_mb": 427.72,
+      "peak_rss_mb": 420.8,
       "field_accuracy": 1.0,
       "subtotal_discrepancy_caught_usd": 15000.0,
       "rank_flip_detected": true
     },
     "cloud": {
-      "status": "skipped (GEMINI_API_KEY not configured in environment/.env)",
+      "status": "measured",
       "deployment_mode": "cloud",
-      "model": "gemini-2.5-flash"
+      "model": "gemini-3.5-flash-lite",
+      "latency_ms": 7280.47,
+      "tokens_in": 835,
+      "tokens_out": 72,
+      "cost_usd": 0.000431,
+      "peak_rss_mb": 427.57,
+      "field_accuracy": 1.0,
+      "anchor_span_hit_rate": 1.0,
+      "z3_violated_clauses": [
+        "UFGS-26-24-13.2.1.c",
+        "UFGS-26-24-13.2.2.a",
+        "UFGS-26-24-13.2.8.FWT"
+      ]
     },
     "private_ollama": {
       "status": "measured",
       "deployment_mode": "private",
       "model": "qwen3:4b",
-      "latency_ms": 168082.45,
+      "latency_ms": 175666.45,
       "tokens_in": 823,
       "tokens_out": 117,
       "cost_usd": 0.0,
-      "peak_rss_mb": 70.41,
+      "peak_rss_mb": 427.5,
       "field_accuracy": 1.0,
       "anchor_span_hit_rate": 1.0,
       "z3_violated_clauses": [

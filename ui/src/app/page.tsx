@@ -86,6 +86,7 @@ export default function KayaGraphDashboard() {
     citation: VerifiedCitation;
     contextLabel: string;
   } | null>(null);
+  const [imgError, setImgError] = useState<string | null>(null);
 
   // HITL & Jobsite Export state
   const [exportTab, setExportTab] = useState<"rfi" | "procore">("rfi");
@@ -105,13 +106,15 @@ export default function KayaGraphDashboard() {
       ]);
       if (hRes.ok) {
         setHealth(await hRes.json());
+      } else {
+        setHealth(null);
       }
       if (pRes.ok) {
         const pJson = await pRes.json();
         setPacks(pJson.packs || []);
       }
     } catch {
-      // Backend may still be booting
+      setHealth(null);
     }
   }, [apiBase]);
 
@@ -214,6 +217,7 @@ export default function KayaGraphDashboard() {
 
   const openCitation = (citation: VerifiedCitation | null | undefined, contextLabel: string) => {
     if (!citation) return;
+    setImgError(null);
     setActiveCitation({ citation, contextLabel });
   };
 
@@ -239,7 +243,7 @@ export default function KayaGraphDashboard() {
                   KayaGraph MCP
                 </h1>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono">
-                  v0.3 • /mcp + REST
+                  v0.5 • /mcp + REST
                 </span>
               </div>
               <p className="text-xs text-slate-400">
@@ -338,6 +342,11 @@ export default function KayaGraphDashboard() {
                   onChange={(e) => setBidFiles(Array.from(e.target.files || []).slice(0, 3))}
                   className="text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-slate-800 file:px-2.5 file:py-1 file:text-xs file:text-cyan-300"
                 />
+                {bidFiles.length > 0 && (
+                  <span className="text-[11px] font-mono text-cyan-300 truncate max-w-xs">
+                    ({bidFiles.map((f) => f.name).join(", ")})
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -348,13 +357,25 @@ export default function KayaGraphDashboard() {
           <div className="mx-auto max-w-[1600px] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
             <div className="flex flex-wrap items-center gap-4">
               <span className="flex items-center gap-1.5">
-                <Database className="w-3 h-3 text-emerald-400" />
+                <Database className={`w-3 h-3 ${health ? "text-emerald-400" : "text-rose-400"}`} />
                 Ledger:{" "}
                 <strong className="text-slate-200">
-                  {String(health?.ledger_backend || "sqlite")}
+                  {String(health?.ledger_backend || "connecting...")}
                 </strong>{" "}
-                ({health?.audit_chain_valid ? "SHA-256 Chain OK" : "Check Chain"} •{" "}
-                {String(health?.audit_chain_entries ?? 0)} entries)
+                {health ? (
+                  <>
+                    ({health.audit_chain_valid ? "SHA-256 Chain OK" : "Check Chain"} •{" "}
+                    {String(health.audit_chain_entries ?? 0)} entries)
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={refreshHealthAndPacks}
+                    className="text-amber-300 underline decoration-dotted cursor-pointer"
+                  >
+                    retry :8000
+                  </button>
+                )}
               </span>
               <span>
                 MCP: <strong className="text-cyan-300">/mcp (Stateless HTTP)</strong>
@@ -376,7 +397,13 @@ export default function KayaGraphDashboard() {
                   latency: <strong>{auditResp.telemetry.latency_ms.toFixed(0)} ms</strong>
                 </span>
                 <span>
-                  cost: <strong>${auditResp.telemetry.cost_usd.toFixed(4)}</strong>
+                  cost:{" "}
+                  <strong>
+                    $
+                    {auditResp.telemetry.cost_usd > 0 && auditResp.telemetry.cost_usd < 0.01
+                      ? auditResp.telemetry.cost_usd.toFixed(6)
+                      : auditResp.telemetry.cost_usd.toFixed(4)}
+                  </strong>
                 </span>
                 <button
                   type="button"
@@ -549,7 +576,8 @@ export default function KayaGraphDashboard() {
                             <div className="text-amber-300">
                               +{fmtUsd(b.excluded_addbacks_usd)}
                             </div>
-                            {b.adjustments.length > 0 && (
+                            {b.adjustments.filter((a) => a.category !== "tariff_escalation").length >
+                              0 && (
                               <div className="flex flex-col items-end gap-0.5 mt-1">
                                 {b.adjustments
                                   .filter((a) => a.category !== "tariff_escalation")
@@ -888,7 +916,7 @@ export default function KayaGraphDashboard() {
                             <div className="text-[11px] font-mono text-slate-400">
                               EMR: {pq.emr_rating ?? "N/A"} • Bonding:{" "}
                               {fmtUsd(pq.bonding_capacity_usd)} • Sources:{" "}
-                              {pq.data_sources.join(", ")}
+                              {pq.data_sources?.join(", ")}
                             </div>
                           </div>
                           <span
@@ -1157,17 +1185,28 @@ export default function KayaGraphDashboard() {
               <div className="text-[11px] font-mono text-slate-400 px-1">
                 Rendered PDF Proof (`pypdfium2` @ 2.0x)
               </div>
-              <img
-                src={`${apiBase}/api/pdf-page/${encodeURIComponent(
-                  resolveDocHash(activeCitation.citation.doc_id)
-                )}/${activeCitation.citation.page}${
-                  activeCitation.citation.bbox
-                    ? `?bbox=${activeCitation.citation.bbox.join(",")}`
-                    : ""
-                }`}
-                alt={`Page ${activeCitation.citation.page} of ${activeCitation.citation.doc_id}`}
-                className="w-full rounded border border-slate-800 bg-white"
-              />
+              {imgError ? (
+                <div className="rounded border border-rose-500/40 bg-rose-500/10 p-4 text-xs font-mono text-rose-200">
+                  {imgError}
+                </div>
+              ) : (
+                <img
+                  src={`${apiBase}/api/pdf-page/${encodeURIComponent(
+                    resolveDocHash(activeCitation.citation.doc_id)
+                  )}/${activeCitation.citation.page}${
+                    activeCitation.citation.bbox
+                      ? `?bbox=${activeCitation.citation.bbox.join(",")}`
+                      : ""
+                  }`}
+                  alt={`Page ${activeCitation.citation.page} of ${activeCitation.citation.doc_id}`}
+                  onError={() =>
+                    setImgError(
+                      `Unable to render PDF page ${activeCitation.citation.page} for ${activeCitation.citation.doc_id} from ${apiBase}.`
+                    )
+                  }
+                  className="w-full rounded border border-slate-800 bg-white"
+                />
+              )}
             </div>
           </div>
         </aside>

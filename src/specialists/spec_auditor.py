@@ -290,9 +290,243 @@ def extract_submittal_facts_deterministic(
             )
         )
 
-    # Check if raw text mentions chiller vs switchboard to ensure relevant facts exist
+    def _find_non_header_line_quote(pattern: re.Pattern[str]) -> tuple[re.Match[str] | None, str, int]:
+        fallback: tuple[re.Match[str] | None, str, int] = (None, "", 1)
+        for pg in pages:
+            pno = int(pg.get("page", 1))
+            for raw_ln in str(pg.get("text", "")).splitlines():
+                ln = re.sub(r"\s+", " ", raw_ln).strip()
+                m = pattern.search(ln)
+                if not m:
+                    continue
+                if re.match(r"^(?:Project|Reference Specification|COMMERCIAL QUOTATION)\b", ln, re.IGNORECASE):
+                    if fallback[0] is None:
+                        fallback = (m, ln, pno)
+                    continue
+                return m, ln, pno
+        return fallback
+
+    # 7. Standby Generator Rated Power (kW / ekW)
+    m_kw, q_kw, p_kw = _find_non_header_line_quote(
+        re.compile(
+            r"(?:standby|continuous|rated|output|prime|capacity|generator)[^\n]*?\b(\d{3,5}(?:,\d{3})*(?:\.\d+)?)\s*(ekW|kW)\b",
+            re.IGNORECASE,
+        )
+    )
+    if m_kw is None:
+        m_kw, q_kw, p_kw = _find_non_header_line_quote(
+            re.compile(r"\b(\d{3,5}(?:,\d{3})*(?:\.\d+)?)\s*(ekW|kW)\b", re.IGNORECASE)
+        )
+    if m_kw:
+        kw_val = float(m_kw.group(1).replace(",", ""))
+        facts.append(
+            SubmittalFact(
+                fact_id="fact_standby_kw",
+                field="standby_kw",
+                raw_value=kw_val,
+                unit="kW",
+                source_text=q_kw,
+                citation=verify_quote_span(q_kw, pages, doc_id, preferred_page=p_kw),
+            )
+        )
+
+    # 8. NFPA 110 Compliance & Level
+    m_nfpa, q_nfpa, p_nfpa = _find_non_header_line_quote(
+        re.compile(r"\bNFPA[\s\-]*110\b[^\n]*", re.IGNORECASE)
+    )
+    if m_nfpa:
+        low_nfpa = q_nfpa.lower()
+        lvl_m = re.search(r"\blevel\s*(1|2)\b", low_nfpa)
+        type_m = re.search(r"\btype\s*(10|60|120)\b", low_nfpa)
+        has_negative = any(
+            tok in low_nfpa
+            for tok in (
+                "non-compliant",
+                "noncompliant",
+                "not compliant",
+                "does not comply",
+                "fails",
+                "not listed",
+                "not certified",
+                "excluded",
+                "not included",
+                "omitted",
+                "by others",
+                "level 2",
+                "type 60",
+                "type 120",
+            )
+        )
+        nfpa_ok = not has_negative
+        claim_nfpa = (
+            "Equipment complies with NFPA 110."
+            if nfpa_ok
+            else "Equipment does not comply with NFPA 110 Level 1."
+        )
+        cit_nfpa = verify_grounded_claim(
+            claim_text=claim_nfpa,
+            cited_quote=q_nfpa,
+            pages=pages,
+            doc_id=doc_id,
+            preferred_page=p_nfpa,
+            min_entailment=0.35,
+        )
+        if not cit_nfpa.verified:
+            cit_nfpa = verify_quote_span(q_nfpa, pages, doc_id, preferred_page=p_nfpa)
+
+        facts.append(
+            SubmittalFact(
+                fact_id="fact_nfpa_110",
+                field="nfpa_110_compliant",
+                raw_value=nfpa_ok,
+                source_text=q_nfpa,
+                citation=cit_nfpa,
+            )
+        )
+        if lvl_m or type_m:
+            inferred_lvl = (
+                f"level {lvl_m.group(1)}"
+                if lvl_m
+                else ("level 1" if type_m and type_m.group(1) == "10" else "level 2")
+            )
+            facts.append(
+                SubmittalFact(
+                    fact_id="fact_nfpa_110_level",
+                    field="nfpa_110_level",
+                    raw_value=inferred_lvl,
+                    source_text=q_nfpa,
+                    citation=cit_nfpa,
+                )
+            )
+
     _ = full_text
     return facts
+
+
+def infer_spec_constraints(
+    spec_pages: list[dict[str, Any]],
+    spec_doc_id: str,
+    sub_full_text: str = "",
+) -> list[SpecConstraint]:
+    """Infer constraints from spec pages dynamically across switchboards, chillers, generators & unseen CSI PDFs."""
+    spec_full_text = "\n".join(str(p.get("text", "")) for p in spec_pages)
+    spec_low = spec_full_text.lower()
+    doc_low = spec_doc_id.lower()
+
+    if (
+        "23 64 10" in doc_low
+        or "23_64_10" in doc_low
+        or "23 64 10" in spec_low
+        or ("chiller" in spec_low and "switchboard" not in spec_low and "generator" not in spec_low)
+    ):
+        return default_chiller_constraints(spec_pages, spec_doc_id)
+
+    if (
+        "26 24 13" in doc_low
+        or "26_24_13" in doc_low
+        or "26 23 00" in doc_low
+        or "26_23_00" in doc_low
+        or (
+            ("switchboard" in spec_low or "switchgear" in spec_low)
+            and "26 32 13" not in spec_low
+            and "generator" not in spec_low
+        )
+    ):
+        return default_switchboard_constraints(spec_pages, spec_doc_id)
+
+    # Dynamic generic / CSI extraction (e.g., CSI 26 32 13 Standby Diesel Generator or arbitrary judge specs)
+    csi_m = re.search(r"\b(\d{2}\s+\d{2}\s+\d{2})\b", spec_full_text)
+    csi_sec = csi_m.group(1) if csi_m else (
+        "26 32 13" if ("generator" in spec_low or "26_32_13" in doc_low) else "UNSEEN-CSI"
+    )
+    prefix = f"SPEC-{csi_sec.replace(' ', '-')}"
+    extracted: list[SpecConstraint] = []
+
+    def _first_spec_line(pat: re.Pattern[str]) -> tuple[re.Match[str] | None, str, int]:
+        for pg in spec_pages:
+            pno = int(pg.get("page", 1))
+            for raw_ln in str(pg.get("text", "")).splitlines():
+                ln = re.sub(r"\s+", " ", raw_ln).strip()
+                m = pat.search(ln)
+                if m:
+                    return m, ln, pno
+        return None, "", 1
+
+    # Standby kW requirement
+    m_kw, q_kw, p_kw = _first_spec_line(re.compile(r"\b(\d{3,5}(?:,\d{3})*(?:\.\d+)?)\s*(ekW|kW)\b", re.IGNORECASE))
+    if m_kw:
+        kw_val = float(m_kw.group(1).replace(",", ""))
+        cit_kw = verify_quote_span(q_kw, spec_pages, spec_doc_id, preferred_page=p_kw)
+        extracted.append(
+            SpecConstraint(
+                clause_id=f"{prefix}.kW",
+                csi_section=csi_sec,
+                field="standby_kw",
+                op=ConstraintOp.GTE,
+                value=kw_val,
+                unit="kW",
+                severity="hard",
+                description=f"Minimum {kw_val:,.0f} kW standby rated output",
+                citation=cit_kw if cit_kw.verified else None,
+            )
+        )
+
+    # NFPA 110 requirement
+    m_nfpa, q_nfpa, p_nfpa = _first_spec_line(re.compile(r"\bNFPA[\s\-]*110\b", re.IGNORECASE))
+    if m_nfpa:
+        cit_nfpa = verify_quote_span(q_nfpa, spec_pages, spec_doc_id, preferred_page=p_nfpa)
+        extracted.append(
+            SpecConstraint(
+                clause_id=f"{prefix}.NFPA110",
+                csi_section=csi_sec,
+                field="nfpa_110_compliant",
+                op=ConstraintOp.BOOL_OR_PROHIBITED,
+                value=True,
+                prohibited=False,
+                severity="hard",
+                description="Standby power system must comply with NFPA 110 Level 1",
+                citation=cit_nfpa if cit_nfpa.verified else None,
+            )
+        )
+        if re.search(r"\blevel\s*1\b|\btype\s*10\b", spec_low):
+            extracted.append(
+                SpecConstraint(
+                    clause_id=f"{prefix}.NFPA110.Lvl1",
+                    csi_section=csi_sec,
+                    field="nfpa_110_level",
+                    op=ConstraintOp.EQ_OR_IN_SET,
+                    allowed_values=["level 1"],
+                    severity="hard",
+                    description="NFPA 110 Level 1 / Type 10 emergency system required",
+                    citation=cit_nfpa if cit_nfpa.verified else None,
+                )
+            )
+
+    # Factory Witness Testing requirement
+    m_fwt, q_fwt, p_fwt = _first_spec_line(
+        re.compile(r"(?:factory\s+witness\s+test(?:ing)?|\bfwt\b|witness\s+test)", re.IGNORECASE)
+    )
+    if m_fwt:
+        cit_fwt = verify_quote_span(q_fwt, spec_pages, spec_doc_id, preferred_page=p_fwt)
+        extracted.append(
+            SpecConstraint(
+                clause_id=f"{prefix}.FWT",
+                csi_section=csi_sec,
+                field="fwt_included",
+                op=ConstraintOp.BOOL_OR_PROHIBITED,
+                value=True,
+                prohibited=False,
+                severity="hard",
+                description="Factory Witness Testing (FWT) must be included in scope",
+                citation=cit_fwt if cit_fwt.verified else None,
+            )
+        )
+
+    if extracted:
+        return extracted
+    if "chiller" in sub_full_text.lower():
+        return default_chiller_constraints(spec_pages, spec_doc_id)
+    return default_switchboard_constraints(spec_pages, spec_doc_id)
 
 
 def audit_spec_compliance(
@@ -325,17 +559,8 @@ def audit_spec_compliance(
     sub_full_text = "\n".join(str(p.get("text", "")) for p in sub_pages)
     injection_detected = bool(_PROMPT_INJECTION_RE.search(sub_full_text))
 
-    is_chiller = (
-        "23 64 10" in spec_doc_id
-        or "23_64_10" in spec_doc_id
-        or "chiller" in sub_full_text.lower()
-        and "switchboard" not in sub_full_text.lower()
-    )
-
-    resolved_constraints = constraints or (
-        default_chiller_constraints(spec_pages, spec_doc_id)
-        if is_chiller
-        else default_switchboard_constraints(spec_pages, spec_doc_id)
+    resolved_constraints = constraints or infer_spec_constraints(
+        spec_pages, spec_doc_id, sub_full_text=sub_full_text
     )
 
     telemetry = Telemetry(

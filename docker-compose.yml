@@ -43,7 +43,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kayagraph}:${POSTGRES_PASSWORD:-kayagraph_dev}@postgres:5432/${POSTGRES_DB:-kayagraph}
       DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-cloud}
       KAYA_PRIVATE_MODE: ${KAYA_PRIVATE_MODE:-false}
-      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

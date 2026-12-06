@@ -163,10 +163,38 @@ def run_full_package_audit(
     spec_by_vendor = {sa.vendor_id: sa for sa in spec_audits}
 
     # 2. Specialist 2 (Bid Leveler) — STRICTLY ISOLATED (no Spec Auditor state passed)
-    is_chiller_pkg = "23" in spec_path.name or "chiller" in str(proj_path).lower()
+    spec_csi = " ".join(c.csi_section or "" for sa in spec_audits for c in sa.constraints)
+    spec_fields = {c.field for sa in spec_audits for c in sa.constraints}
+    spec_name_low = spec_path.name.lower()
+    proj_low = str(proj_path).lower()
+    is_chiller_pkg = (
+        "23 64 10" in spec_csi
+        or "23_64_10" in spec_name_low
+        or "waterbox_pressure_psig" in spec_fields
+        or "chiller" in proj_low
+    )
+    is_generator_pkg = (
+        "26 32 13" in spec_csi
+        or "26_32_13" in spec_name_low
+        or "standby_kw" in spec_fields
+        or "nfpa_110_compliant" in spec_fields
+        or "generator" in spec_name_low
+        or "generator" in proj_low
+    )
+    is_switchboard_pkg = (
+        not is_chiller_pkg
+        and not is_generator_pkg
+        and (
+            "26 24 13" in spec_csi
+            or "26 23 00" in spec_csi
+            or "26_24_13" in spec_name_low
+            or "sccr_kaic" in spec_fields
+            or "switchboard" in proj_low
+        )
+    )
     bid_env = level_procurement_bids(
         bid_pdf_paths=bid_paths,
-        level_to_copper_bus=not is_chiller_pkg,
+        level_to_copper_bus=is_switchboard_pkg,
         ledger=active_ledger,
         max_docling_pages=max_docling_pages,
     )
@@ -175,6 +203,11 @@ def run_full_package_audit(
 
     # 3. Specialist 3 (Delivery Risk) — STRICTLY ISOLATED per vendor
     risk_envelopes = []
+    default_equip = (
+        "Diesel Generator"
+        if is_generator_pkg
+        else ("Chiller" if is_chiller_pkg else "Switchboard")
+    )
     for bid in bid_leveling.bids:
         sa = spec_by_vendor[bid.vendor_id]
         compliant_bool = sa.verdict.overall_status == "COMPLIANT"
@@ -185,7 +218,7 @@ def run_full_package_audit(
         risk_envelopes.append(
             forecast_delivery_risk(
                 vendor_id=bid.vendor_id,
-                equipment_family=bid.oem_family or "Switchboard",
+                equipment_family=bid.oem_family or default_equip,
                 target_energization_date=target_energization_date,
                 order_date=order_date,
                 quoted_lead_weeks=bid.lead_time_weeks,
@@ -217,7 +250,12 @@ def run_full_package_audit(
     lowest_hl_spec = spec_by_vendor[lowest_hl]
     lowest_hl_bid = bid_by_vendor[lowest_hl]
 
-    if lowest_hl_spec.verdict.overall_status != "COMPLIANT" or bid_leveling.flip_detected:
+    if (
+        lowest_hl_spec.verdict.overall_status != "COMPLIANT"
+        or bid_leveling.flip_detected
+        or not lowest_hl_bid.subtotal_valid
+        or lowest_hl_bid.excluded_addbacks_usd > 0
+    ):
         conflicts.append(
             CrossSpecialistConflict(
                 conflict_id="CONFLICT-TROJAN-HORSE-LOW-BID",
@@ -226,7 +264,8 @@ def run_full_package_audit(
                 description=(
                     f"Lowest headline vendor '{lowest_hl}' (${lowest_hl_bid.stated_total_usd:,.2f}) "
                     f"has spec status={lowest_hl_spec.verdict.overall_status} "
-                    f"(violated={lowest_hl_spec.verdict.violated_clauses}) and leveled TCO "
+                    f"(violated={lowest_hl_spec.verdict.violated_clauses}), subtotal discrepancy "
+                    f"${lowest_hl_bid.subtotal_discrepancy_usd:,.2f}, and leveled TCO "
                     f"${lowest_hl_bid.leveled_tco_usd:,.2f} (leveled rank #{lowest_hl_bid.leveled_rank})."
                 ),
                 financial_impact_usd=round(
@@ -284,7 +323,11 @@ def run_full_package_audit(
         or late_compliant_weeks is not None
     )
     if need_discovery and spec_audits:
-        category = "chiller" if is_chiller_pkg else "switchboard"
+        category = (
+            "chiller"
+            if is_chiller_pkg
+            else ("generator" if is_generator_pkg else ("switchboard" if is_switchboard_pkg else None))
+        )
         baseline_w = late_compliant_weeks or (
             max((b.lead_time_weeks or 0.0) for b in bid_leveling.bids) or None
         )

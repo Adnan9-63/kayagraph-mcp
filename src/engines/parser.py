@@ -51,6 +51,13 @@ _TECH_KEYWORDS = (
     "voltage rating",
     "interruption",
     "seismic",
+    "generator",
+    "diesel",
+    "standby",
+    "nfpa 110",
+    "ekw",
+    "kw",
+    "rigging",
 )
 
 _BID_TABLE_KEYWORDS = (
@@ -63,6 +70,8 @@ _BID_TABLE_KEYWORDS = (
     "by others",
     "exclusions",
     "base bid",
+    "subtotal",
+    "total",
     "alternate",
     "lead time",
     "ct ratio",

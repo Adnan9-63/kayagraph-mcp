@@ -267,7 +267,7 @@ def run_benchmark() -> dict[str, Any]:
         try:
             cloud_metrics = _run_llm_mode_probe(
                 "cloud",
-                os.getenv("LLM_MODEL", "gemini-2.5-flash"),
+                os.getenv("LLM_MODEL", "gemini-3.5-flash-lite"),
                 bid_s1["pages"],
                 constraints,
             )
@@ -277,7 +277,7 @@ def run_benchmark() -> dict[str, Any]:
         cloud_metrics = {
             "status": "skipped (GEMINI_API_KEY not configured in environment/.env)",
             "deployment_mode": "cloud",
-            "model": os.getenv("LLM_MODEL", "gemini-2.5-flash"),
+            "model": os.getenv("LLM_MODEL", "gemini-3.5-flash-lite"),
         }
 
     # 3. Live Air-Gapped Private Ollama Extraction (when qwen3:4b is reachable)
@@ -328,9 +328,11 @@ def _fmt_mode_row(name: str, m: dict[str, Any]) -> str:
     if m.get("status") != "measured":
         return f"| {name} | `{m.get('model', '—')}` | {m.get('status')} | — | — | — | — | — |"
     toks = f"{m.get('tokens_in', 0)} / {m.get('tokens_out', 0)}"
+    cost = float(m.get("cost_usd", 0.0))
+    cost_str = f"${cost:.6f}" if 0.0 < cost < 0.01 else f"${cost:.4f}"
     return (
         f"| {name} | `{m['model']}` | measured | {m['latency_ms']:.1f} ms | "
-        f"{toks} | ${m['cost_usd']:.4f} | {m['peak_rss_mb']:.1f} MB | "
+        f"{toks} | {cost_str} | {m['peak_rss_mb']:.1f} MB | "
         f"{m['field_accuracy']*100:.1f}% |"
     )
 

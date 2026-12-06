@@ -31,11 +31,11 @@ _VENDOR_RE = re.compile(r"Vendor:\s*(.+)", re.IGNORECASE)
 _OEM_RE = re.compile(r"Proposed OEM Product Family:\s*(.+)", re.IGNORECASE)
 _LEAD_RE = re.compile(r"Quoted Factory Lead Time:\s*(\d+(?:\.\d+)?)\s*weeks?", re.IGNORECASE)
 _STATED_TOTAL_RE = re.compile(
-    r"(?:Stated Lump-Sum Bid Total(?:\s+1\s+LS)?|Headline Bid Total:)\s*\$?([\d,]+\.\d{2}|[\d,]+)",
+    r"(?:Stated\s+(?:Lump-Sum\s+)?Bid\s+Total(?:\s+1\s+LS)?|Stated\s+Total(?:\s+1\s+LS)?|Headline\s+Bid\s+Total:?|Base\s+Bid\s+Total:?|Total\s+Lump[- ]Sum\s+Bid:?)\s*\$?([\d,]+\.\d{2}|[\d,]+)",
     re.IGNORECASE,
 )
 _LINE_ROW_RE = re.compile(
-    r"^(L\d+)\s+(.+?)\s*(?:1\s+(?:Lot|LS|EA)|[\d.]+\s+[A-Za-z]+)\s+(\$[\d,]+(?:\.\d{2})?|EXCLUDED[^\n]*|INCLUDED[^\n]*|N/C|NOT\s+FOUND)\s*$",
+    r"^(L\d+)\s+(.+?)\s*(?:1\s+(?:Lot|LS|EA|Set|Unit)|[\d.]+\s+[A-Za-z]+)\s+(\$[\d,]+(?:\.\d{2})?|EXCLUDED[^\n]*|BY\s+OTHERS[^\n]*|OMITTED[^\n]*|INCLUDED[^\n]*|N/C|NOT\s+FOUND)\s*$",
     re.IGNORECASE,
 )
 _FOOTNOTE_RE = re.compile(r"^(Footnote\s+\d+:\s*.+)", re.IGNORECASE)
@@ -87,7 +87,7 @@ def _extract_bid_structure(
                 footnotes.append(full_fn)
 
                 low_fn = full_fn.lower()
-                if any(k in low_fn for k in ("by others", "fob factory", "excluded")):
+                if any(k in low_fn for k in ("by others", "fob factory", "excluded", "not included", "omitted")):
                     cit = verify_grounded_claim(
                         claim_text="Freight, crane rigging, offloading, or Factory Witness Testing is excluded by others.",
                         cited_quote=full_fn,
@@ -127,7 +127,7 @@ def _extract_bid_structure(
                             citation=cit,
                         )
                     )
-                elif any(k in low_cell for k in ("excluded", "fob", "by others")):
+                elif any(k in low_cell for k in ("excluded", "fob", "by others", "not included", "omitted")):
                     line_items.append(
                         BidLineItem(
                             line_id=lid,
