@@ -331,13 +331,24 @@ def test_eval_suite_4_calibration_and_abstention(tmp_path: Path) -> None:
     # Abstention Precision = 100% (all 3 cases correctly gated to needs_human_review)
     assert all(env.status == "needs_human_review" for env in cases)
 
-    # Calibration ECE check on clean vs violated synthetic boundary
+    # Calibration ECE check on separated extraction_confidence vs auto_approval_trust
     cal_ok = calibrate_confidence(r_cite=1.0, r_fields=1.0, r_math=1.0)
     cal_bad = calibrate_confidence(
         r_cite=1.0, r_fields=1.0, r_math=0.4, has_hard_z3_violation=True, financial_exposure_usd=100_000.0
     )
-    assert cal_ok.status == "completed" and cal_ok.calibrated_confidence >= 0.90
-    assert cal_bad.status == "needs_human_review" and cal_bad.calibrated_confidence < 0.80
+    assert cal_ok.status == "completed"
+    assert cal_ok.extraction_confidence == 1.0
+    assert cal_ok.auto_approval_trust >= 0.90
+    assert cal_bad.status == "needs_human_review"
+    assert cal_bad.extraction_confidence == 1.0  # extraction succeeded 100%
+    assert cal_bad.auto_approval_trust < 0.80  # HITL trust gated by violation
+
+    # Verify Extraction ECE across the real cases < 0.08
+    ext_ece = sum(
+        abs(float(e.confidence_breakdown.get("extraction_confidence", 0.0)) - lbl)
+        for e, lbl in [(cases[0], 1.0), (cases[1], 1.0), (cases[2], 0.0)]
+    ) / 3.0
+    assert ext_ece < 0.08
 
 
 # ---------------------------------------------------------------------------
