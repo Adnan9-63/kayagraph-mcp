@@ -339,7 +339,7 @@ def _write_markdown_report(results: dict[str, Any]) -> None:
     modes = results["modes"]
     cal = results["calibration_and_abstention"]
     lines = [
-        "# KayaGraph MCP — Milestone 3 Benchmark & Calibration Report",
+        "# KayaGraph MCP — Milestone 4 Benchmark & Calibration Report",
         "",
         f"Generated: `{results['generated_at']}` | `OLLAMA_KV_CACHE_TYPE={results['ollama_kv_cache_type']}`",
         "",
@@ -358,7 +358,9 @@ def _write_markdown_report(results: dict[str, Any]) -> None:
         f"| Citation Grounding % | {cal['citation_grounding_pct']:.2f}% ({cal['verified_citations']}/{cal['total_citations']}) |",
         f"| Abstention Precision | {cal['abstention_precision_pct']:.2f}% |",
         f"| Auto-Approved Violation Rate | {cal['auto_approved_violation_rate_pct']:.2f}% |",
-        f"| Expected Calibration Error (ECE) | {cal['expected_calibration_error']:.4f} |",
+        f"| Extraction ECE (target < 0.08) | {cal['extraction_ece']:.4f} |",
+        f"| Mean Auto-Approval Trust (Flagged Cases, gated < 0.80) | {cal['mean_auto_approval_trust_flagged']:.4f} |",
+        f"| Mean Auto-Approval Trust (Clean Cases, >= 0.80) | {cal['mean_auto_approval_trust_clean']:.4f} |",
         "",
     ]
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
