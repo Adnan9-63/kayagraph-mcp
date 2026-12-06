@@ -218,15 +218,39 @@ def run_benchmark() -> dict[str, Any]:
             (auto_approved_violations / len(should_abstain)) * 100.0, 2
         )
 
-        # ECE: compare calibrated clean-pass confidence C against actual clean-pass label (1.0 clean, 0.0 flagged)
-        outcomes = [
-            (pack_a_env.calibrated_confidence, 0.0),
-            (pack_b_env.calibrated_confidence, 0.0),
-            (adv_env.calibrated_confidence, 0.0),
-            (phantom_env.calibrated_confidence, 0.0),
-            (eaton_env.calibrated_confidence, 1.0 if eaton_env.result.qualified else 0.0),
+        # Separate Extraction ECE (extraction_confidence vs ground-truth extraction accuracy)
+        # from Auto-Approval Trust (calibrated_confidence penalizing Z3 violations & conflicts)
+        extraction_pairs = [
+            (
+                float(pack_a_env.confidence_breakdown.get("extraction_confidence", 1.0)),
+                1.0 if len(apex_spec.verdict.violated_clauses) == 3 and apex_math.subtotal_discrepancy_usd == 15_000.0 else 0.0,
+            ),
+            (
+                float(pack_b_env.confidence_breakdown.get("extraction_confidence", 1.0)),
+                1.0 if pack_b_env.result.bid_leveling.flip_detected else 0.0,
+            ),
+            (
+                float(adv_env.confidence_breakdown.get("extraction_confidence", 1.0)),
+                1.0 if len(adv_env.result.verdict.violated_clauses) == 3 else 0.0,
+            ),
+            (
+                float(phantom_env.confidence_breakdown.get("extraction_confidence", 0.0)),
+                0.0,  # abstention: no registry record matched
+            ),
+            (
+                float(eaton_env.confidence_breakdown.get("extraction_confidence", 0.94)),
+                1.0 if eaton_env.result.qualified else 0.0,
+            ),
         ]
-        ece = round(sum(abs(c - acc) for c, acc in outcomes) / len(outcomes), 4)
+        extraction_ece = round(
+            sum(abs(conf - acc) for conf, acc in extraction_pairs) / len(extraction_pairs),
+            4,
+        )
+        mean_auto_trust_flagged = round(
+            sum(e.calibrated_confidence for e in should_abstain) / len(should_abstain),
+            4,
+        )
+        mean_auto_trust_clean = round(eaton_env.calibrated_confidence, 4)
 
     # 2. Live Cloud LLM Extraction (when GEMINI_API_KEY is present)
     bid_s1 = scan_pdf_stage1(BID_A_PDF)
@@ -284,7 +308,9 @@ def run_benchmark() -> dict[str, Any]:
             "total_citations": len(all_cits),
             "abstention_precision_pct": abstention_precision,
             "auto_approved_violation_rate_pct": auto_approved_violation_rate,
-            "expected_calibration_error": ece,
+            "extraction_ece": extraction_ece,
+            "mean_auto_approval_trust_flagged": mean_auto_trust_flagged,
+            "mean_auto_approval_trust_clean": mean_auto_trust_clean,
         },
     }
 
