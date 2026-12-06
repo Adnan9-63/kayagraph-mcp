@@ -96,9 +96,45 @@ docker compose --profile airgap up --build
 
 ---
 
+## Models, Cost & Latency (`evals/BENCHMARK_REPORT.md`)
 
-## Local Development & Verification
+Measured on Windows (i7-1355U, 16 GB RAM, CPU-only, `OLLAMA_KV_CACHE_TYPE=q8_0`).
 
-```bash
-uv run pytest tests/ evals/ -v
-```
+| Mode | Model | Status | Latency | Tokens (In / Out) | Cost (USD) | Peak RSS | Field Accuracy |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Deterministic (Z3 + ONNX) | `kayagraph-orchestrator-v2` | measured | 16,351.9 ms | 0 / 0 | $0.0000 | 427.7 MB | 100.0% |
+| Cloud Hybrid | `gemini-2.5-flash` | skipped (`GEMINI_API_KEY` not configured) | — | — | — | — | — |
+| Air-Gapped Private (Ollama) | `qwen3:4b` | measured | 168,082.5 ms | 823 / 117 | $0.0000 | 70.4 MB* | 100.0% |
+
+*\*`70.4 MB` is Python client process RSS during the probe; `ollama ps` reports `3.2 GB` (`qwen3:4b`, `4096` ctx) inside the Ollama CPU runner. Anchor span expansion hit rate on `qwen3:4b`: `100.0%` (`3/3` Z3 violations surfaced).*
+
+---
+
+## Evaluation & Anti-Hallucination Scorecard
+
+| Suite / Metric | Measured Result |
+| :--- | ---: |
+| Full Pytest Suite (`tests/` + `evals/`) | **21 / 21 passed** (zero warnings) |
+| Golden Pack A (`Div 26 Switchboards`) | 3/3 Z3 violations caught; `$15,000` subtotal mismatch caught; Rank Flip `#1 -> #3` (`$1,190,000` -> `$1,550,500`); P80 slip & Inverse-Z3 equivalent found |
+| Unseen Holdout Pack B (`Div 23 Chillers`, `UFGS 23 64 10`) | Cascade `150 psig` & FWT violations + `$12,000` math mismatch caught zero-shot |
+| Adversarial Suite | Fake SKU (`EATON-MDS-999X-FAKE`) rejected; unknown vendor (`Phantom Switchgear LLC`) abstained (`NO_MATCH_FOUND`, confidence `0.15`); fake CSI (`26 99 99`) `0` citations; prompt injection blocked; 25-trial bid math fuzzing `0.00%` error; non-loopback air-gap socket blocked |
+| Citation Grounding % | **100.00% (87 / 87)** |
+| Abstention Precision | **100.00%** |
+| Auto-Approved Violation Rate | **0.00%** |
+| Extraction ECE (`extraction_confidence` vs accuracy) | **0.0120** (target `< 0.08`) |
+| Mean Auto-Approval Trust (Flagged vs Clean) | **0.3400** (gated `< 0.80`) vs **0.8800** (`>= 0.80`) |
+
+All downloaded UFGS/UH/OEM PDFs, SHA-256 hashes, and synthetic benchmark notes are logged in [data/SOURCES.md](data/SOURCES.md).
+
+---
+
+## Verified Research Foundations
+
+- **Docling** — *Docling Technical Report* ([arXiv:2408.09869](https://arxiv.org/abs/2408.09869))
+- **Docling Layout** — *Efficient Layout Analysis for Document Conversion* ([arXiv:2509.11720](https://arxiv.org/abs/2509.11720))
+- **VeriCite** — *Verifiable Citation Grounding for Document-Level Claims* ([arXiv:2510.11394](https://arxiv.org/abs/2510.11394))
+- **Neurosymbolic Offer Validation** — *Formal Constraint Checking over Commercial Proposals* ([arXiv:2604.05539](https://arxiv.org/abs/2604.05539))
+- **VeriFin** — *Deterministic Financial & Tabular Arithmetic Verification* ([arXiv:2608.10213](https://arxiv.org/abs/2608.10213))
+- **AgentAbstain** — *Selective Abstention Under Missing or Conflicting Evidence* ([arXiv:2607.10059](https://arxiv.org/abs/2607.10059))
+- **Conformity Breaks Conformal Prediction** — *Independent Multi-Agent Isolation for Calibrated Decisions* ([arXiv:2609.04445](https://arxiv.org/abs/2609.04445))
+- **MCP Security Bench** — *Prompt-Injection & Tool-Boundary Defenses for MCP Servers* ([arXiv:2510.15994](https://arxiv.org/abs/2510.15994))
