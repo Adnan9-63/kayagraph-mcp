@@ -252,12 +252,17 @@ def run_benchmark() -> dict[str, Any]:
         )
         mean_auto_trust_clean = round(eaton_env.calibrated_confidence, 4)
 
-    # 2. Live Cloud LLM Extraction (when GEMINI_API_KEY is present)
+    # 2. Live Cloud LLM Extraction (when GEMINI_API_KEY / GOOGLE_API_KEY / OPENAI_API_KEY is present)
     bid_s1 = scan_pdf_stage1(BID_A_PDF)
     spec_s1 = scan_pdf_stage1(SPEC_A_PDF)
     constraints = default_switchboard_constraints(spec_s1["pages"], "UFGS_26_24_13")
 
-    gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip()
+    gemini_key = (
+        os.getenv("GEMINI_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or os.getenv("OPENAI_API_KEY")
+        or ""
+    ).strip()
     if gemini_key:
         try:
             cloud_metrics = _run_llm_mode_probe(
