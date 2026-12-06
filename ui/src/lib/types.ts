@@ -268,3 +268,20 @@ export interface PackInfo {
   held_out: boolean;
   ready: boolean;
 }
+
+export interface LedgerRunSummary {
+  run_id: string;
+  tool_name: string;
+  project_id: string | null;
+  status: string;
+  calibrated_confidence: number;
+  audit_hash: string;
+  created_at: string;
+}
+
+export interface RunsHistoryResponse {
+  ledger_backend: string;
+  audit_chain_valid: boolean;
+  audit_chain_entries: number;
+  runs: LedgerRunSummary[];
+}
